@@ -41,7 +41,7 @@
     { id: "orders", group: 1, label: "Đơn đặt mẫu", title: "Đơn đặt mẫu", sub: "Đối soát chuyển khoản VietQR, cấp mã PIN mở khóa và giao tệp" },
     { id: "wallets", group: 1, label: "Ví B2B & thành viên", title: "Ví xưởng in & thành viên", sub: "Duyệt lệnh nạp ví chiết khấu và quản lý tài khoản đối tác" },
     { id: "products", group: 2, label: "Kho bản vẽ & tệp giao", title: "Kho bản vẽ & tệp giao", sub: "Quản lý danh mục 300 DPI, giá phân tầng và đường dẫn Canva / PSD gốc" },
-    { id: "payments", group: 2, label: "Cổng VietQR & ưu đãi", title: "Cổng VietQR & mã ưu đãi", sub: "Tài khoản nhận chuyển khoản, Webhook SePay/Casso và điều kiện giảm giá" },
+    { id: "payments", group: 2, label: "PayOS, VietQR & ưu đãi", title: "Cổng PayOS, VietQR & mã ưu đãi", sub: "Cấu hình 3 khóa PayOS tự động, tài khoản VietQR, Webhook và điều kiện giảm giá" },
     { id: "feedback", group: 2, label: "Đánh giá & hỗ trợ", title: "Đánh giá & phiếu hỗ trợ", sub: "Kiểm duyệt nhận xét khách hàng và xử lý yêu cầu kỹ thuật in ấn" },
     { id: "security", group: 2, label: "Bảo mật & sao lưu", title: "Bảo mật & sao lưu", sub: "Đổi thông tin đăng nhập quản trị và xuất nhập bản lưu dữ liệu" }
   ];
@@ -383,6 +383,8 @@
     const maxSold = Math.max(1, ...topTemplates.map((p) => Number(p.sold) || 0));
 
     const bank = (DASH.settings && DASH.settings.bank) || {};
+    const po = (DASH.settings && DASH.settings.payos) || {};
+    const isPayosActive = !!(po.enabled && po.clientId && po.apiKey && po.checksumKey);
     const isDemoMode = DASH.settings && DASH.settings.paymentMode === "demo_auto";
     const chartData = buildCashflowChartSvg(orders, topups);
 
@@ -430,8 +432,8 @@
             <div class="ticket-top">
               <span class="ticket-bank">${esc(bank.code || "MB")} • Tài khoản nhận VietQR</span>
               <span class="status-inline" style="font-size:12px;">
-                <span class="dot ${isDemoMode ? "pending" : "paid"}"></span>
-                <span>${isDemoMode ? "Tự động Demo" : "Đối soát chuẩn"}</span>
+                <span class="dot ${isPayosActive ? "paid" : (isDemoMode ? "pending" : "paid")}"></span>
+                <span>${isPayosActive ? "PayOS tự động" : (isDemoMode ? "Tự động Demo" : "Đối soát chuẩn")}</span>
               </span>
             </div>
             <div class="ticket-acc">${esc(fmtAccountSpaced(bank.accountNo || "0336676216"))}</div>
@@ -1214,8 +1216,61 @@
   }
 
   // =========================================================================
-  // PANE 5: PAYMENTS, VIETQR, WEBHOOK & COUPONS
+  // PANE 5: PAYOS, VIETQR, WEBHOOK & COUPONS
   // =========================================================================
+  window.toggleSecretField = function (inputId, btnEl) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const nextType = inp.type === "password" ? "text" : "password";
+    inp.type = nextType;
+    if (btnEl) btnEl.textContent = nextType === "password" ? "Hiện" : "Ẩn";
+  };
+
+  window.savePayosSettings = async function (e) {
+    e.preventDefault();
+    const payos = {
+      enabled: document.getElementById("poEnabled").checked,
+      clientId: document.getElementById("poClientId").value.trim(),
+      apiKey: document.getElementById("poApiKey").value.trim(),
+      checksumKey: document.getElementById("poChecksumKey").value.trim()
+    };
+    if (payos.enabled && (!payos.clientId || !payos.apiKey || !payos.checksumKey)) {
+      toast("Vui lòng điền đủ Client ID, API Key và Checksum Key trước khi bật PayOS");
+      return;
+    }
+    const res = await window.GY_BACKEND.call("admin_save_settings", { payos }, ADM_STATE.token);
+    if (res && res.ok) {
+      await refreshDashboard();
+      toast(payos.enabled ? "Đã lưu và kích hoạt cổng thanh toán PayOS" : "Đã lưu thông tin khóa PayOS");
+    } else {
+      toast((res && res.error) || "Không thể lưu khóa PayOS");
+    }
+  };
+
+  window.testPayosConnection = async function () {
+    const payos = {
+      enabled: document.getElementById("poEnabled").checked,
+      clientId: document.getElementById("poClientId").value.trim(),
+      apiKey: document.getElementById("poApiKey").value.trim(),
+      checksumKey: document.getElementById("poChecksumKey").value.trim()
+    };
+    const res = await window.GY_BACKEND.call("admin_test_payos", { payos }, ADM_STATE.token);
+    if (res && res.ok) {
+      toast(res.message || "Kết nối PayOS hợp lệ");
+    } else {
+      toast((res && res.error) || "Kiểm tra khóa PayOS không thành công");
+    }
+  };
+
+  window.clearPayosKeys = async function () {
+    const payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
+    const res = await window.GY_BACKEND.call("admin_save_settings", { payos }, ADM_STATE.token);
+    if (res && res.ok) {
+      await refreshDashboard();
+      toast("Đã xóa bộ khóa PayOS và quay về VietQR tiêu chuẩn");
+    }
+  };
+
   window.savePaymentAndBankSettings = async function (e) {
     e.preventDefault();
     const paymentMode = document.getElementById("stPaymentMode").value;
@@ -1290,10 +1345,15 @@
 
   function renderPaymentsPane() {
     const st = DASH.settings || {};
+    const po = st.payos || {};
+    const hasPoKeys = !!(po.clientId && po.apiKey && po.checksumKey);
+    const isPoActive = !!(po.enabled && hasPoKeys);
     const bank = st.bank || {};
     const coupons = st.coupons || {};
     const previewQr = window.GY_BACKEND.buildVietQrUrl(bank, 99000, "GYT QR-MAU300");
-    const webhookUrl = `${window.location.origin}${window.location.pathname.replace(/admin\.html.*$/i, "")}api.php?action=webhook_vietqr&key=${encodeURIComponent(st.webhookSecret || "")}`;
+    const baseApiPrefix = `${window.location.origin}${window.location.pathname.replace(/admin\.html.*$/i, "")}api.php`;
+    const payosWebhookUrl = `${baseApiPrefix}?action=webhook_payos`;
+    const webhookUrl = `${baseApiPrefix}?action=webhook_vietqr&key=${encodeURIComponent(st.webhookSecret || "")}`;
 
     const pendingTargets = [
       ...(DASH.orders || []).filter((o) => o.status === "pending").map((o) => ({
@@ -1307,6 +1367,68 @@
     ];
 
     document.getElementById("pane-payments").innerHTML = `
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Cổng thanh toán tự động PayOS</h2>
+            <p class="panel-sub">Lấy bộ 3 khóa Kênh thanh toán tại my.payos.vn để tự tạo tài khoản ảo định danh từng đơn và mở khóa tệp trong 2 giây</p>
+          </div>
+          <span class="status-inline">
+            <span class="dot ${isPoActive ? "paid" : (hasPoKeys ? "pending" : "")}"></span>
+            <span>${isPoActive ? "Đang hoạt động" : (hasPoKeys ? "Đã lưu khóa (đang tắt)" : "Chưa gắn khóa")}</span>
+          </span>
+        </div>
+
+        <form onsubmit="savePayosSettings(event)">
+          <div style="background:var(--adm-raised);border-radius:8px;padding:12px 14px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;cursor:pointer;">
+              <input type="checkbox" id="poEnabled" ${po.enabled ? "checked" : ""} />
+              Kích hoạt cổng PayOS cho đơn mua lẻ và lệnh nạp ví B2B
+            </label>
+            <span class="mono" style="font-size:11.5px;color:var(--adm-muted);">api-merchant.payos.vn/v2</span>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="poClientId">Client ID (x-client-id)</label>
+              <input class="input-box mono" id="poClientId" type="text" value="${esc(po.clientId || "")}" placeholder="Ví dụ: a1b2c3d4-e5f6-7890-abcd-..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="poApiKey" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>API Key (x-api-key)</span>
+                <button type="button" class="keycap" onclick="toggleSecretField('poApiKey', this)">Hiện</button>
+              </label>
+              <input class="input-box mono" id="poApiKey" type="password" value="${esc(po.apiKey || "")}" placeholder="Nhập API Key từ my.payos.vn" autocomplete="new-password" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="poChecksumKey" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>Checksum Key (khóa ký HMAC-SHA256)</span>
+                <button type="button" class="keycap" onclick="toggleSecretField('poChecksumKey', this)">Hiện</button>
+              </label>
+              <input class="input-box mono" id="poChecksumKey" type="password" value="${esc(po.checksumKey || "")}" placeholder="Nhập Checksum Key 64 ký tự hex" autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label for="poWebhookUrlReadonly" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>Webhook URL dán vào my.payos.vn</span>
+                <button type="button" class="keycap" onclick="copyText('${esc(payosWebhookUrl)}','Webhook URL PayOS')">Chép URL</button>
+              </label>
+              <input class="input-box mono" id="poWebhookUrlReadonly" type="text" readonly value="${esc(payosWebhookUrl)}" style="font-size:12px;color:var(--adm-ink-2);" />
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="submit" class="ctrl-btn primary">Lưu khóa PayOS</button>
+              <button type="button" class="ctrl-btn" onclick="testPayosConnection()">Kiểm tra chữ ký &amp; kết nối</button>
+            </div>
+            ${hasPoKeys ? `<button type="button" class="ctrl-btn sm ghost danger-text" onclick="clearPayosKeys()">Xóa bộ khóa</button>` : ""}
+          </div>
+        </form>
+      </div>
+
       <div class="overview-split" style="margin-bottom:20px;">
         <div class="panel-card">
           <div class="panel-head">

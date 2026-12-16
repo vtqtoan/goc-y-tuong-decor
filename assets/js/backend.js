@@ -36,6 +36,27 @@
     return "djb2$" + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
   }
 
+  async function hmacSha256Hex(message, secretKey) {
+    if (window.crypto && window.crypto.subtle) {
+      const enc = new TextEncoder();
+      const cryptoKey = await window.crypto.subtle.importKey(
+        "raw",
+        enc.encode(String(secretKey || "")),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const sig = await window.crypto.subtle.sign("HMAC", cryptoKey, enc.encode(String(message || "")));
+      return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    return (await sha256Salted(String(secretKey) + "::" + String(message))).replace(/^[a-z0-9]+\$/, "");
+  }
+
+  function isPayosReady(settings) {
+    const p = settings && settings.payos;
+    return !!(p && p.enabled && p.clientId && p.apiKey && p.checksumKey);
+  }
+
   async function createDefaultLocalDb() {
     const cfg = window.GY_CONFIG || {};
     return {
@@ -51,6 +72,12 @@
       settings: {
         paymentMode: cfg.paymentMode || "manual_review",
         webhookSecret: "gyt_wh_" + randHex(10).toLowerCase(),
+        payos: {
+          enabled: false,
+          clientId: "",
+          apiKey: "",
+          checksumKey: ""
+        },
         bank: JSON.parse(JSON.stringify(cfg.bank || {
           code: "MB",
           name: "MB Bank (Ngân hàng Quân Đội)",
@@ -199,7 +226,12 @@
       const raw = localStorage.getItem(SHARED_DB_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.admin && parsed.settings) return parsed;
+        if (parsed && parsed.admin && parsed.settings) {
+          if (!parsed.settings.payos) {
+            parsed.settings.payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
+          }
+          return parsed;
+        }
       }
     } catch (_) {}
     const fresh = await createDefaultLocalDb();
@@ -307,7 +339,9 @@
           safeOverrides[pid] = copy;
         });
         const pubSettings = JSON.parse(JSON.stringify(db.settings));
+        pubSettings.payosEnabled = isPayosReady(db.settings);
         delete pubSettings.webhookSecret;
+        delete pubSettings.payos;
         return {
           ok: true,
           settings: pubSettings,
@@ -454,11 +488,62 @@
             return { ok: true, order: formatOrderForClient(dup, db.productOverrides) };
           }
           status = db.settings.paymentMode === "demo_auto" ? "paid" : "pending";
-          methodLabel = "VietQR Chuyển khoản";
+          methodLabel = isPayosReady(db.settings) ? "PayOS VietQR Tự động" : "VietQR Chuyển khoản";
+        }
+
+        let payosOrderInt = null;
+        let payosData = null;
+        if (status === "pending" && method === "guest_qr" && isPayosReady(db.settings)) {
+          payosOrderInt = Number(String(Date.now()).slice(-5) + String(Math.floor(1000 + Math.random() * 9000)));
+          const descClean = ("GYT " + payosOrderInt).slice(0, 25);
+          const baseOrigin = (window.location && window.location.href) ? window.location.href.replace(/\/[^/]*$/, "") : "https://gocytuong.vn";
+          const retUrl = `${baseOrigin}/index.html?payos=return&order=${encodeURIComponent(orderCode)}`;
+          const canUrl = `${baseOrigin}/index.html?payos=cancel&order=${encodeURIComponent(orderCode)}`;
+          const signStr = `amount=${finalTotal}&cancelUrl=${canUrl}&description=${descClean}&orderCode=${payosOrderInt}&returnUrl=${retUrl}`;
+          const signature = await hmacSha256Hex(signStr, db.settings.payos.checksumKey.trim());
+          try {
+            const poResp = await fetch("https://api-merchant.payos.vn/v2/payment-requests", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-client-id": db.settings.payos.clientId.trim(),
+                "x-api-key": db.settings.payos.apiKey.trim()
+              },
+              body: JSON.stringify({
+                orderCode: payosOrderInt,
+                amount: finalTotal,
+                description: descClean,
+                cancelUrl: canUrl,
+                returnUrl: retUrl,
+                expiredAt: Math.floor(Date.now() / 1000) + 1800,
+                signature
+              })
+            });
+            const poJson = await poResp.json();
+            if (poJson && poJson.code === "00" && poJson.data) {
+              const d = poJson.data;
+              const qrImageUrl = d.accountNumber
+                ? `https://img.vietqr.io/image/${encodeURIComponent(d.bin || "970422")}-${encodeURIComponent(d.accountNumber)}-compact2.png?amount=${finalTotal}&addInfo=${encodeURIComponent(d.description || descClean)}&accountName=${encodeURIComponent(d.accountName || "")}`
+                : "";
+              payosData = {
+                orderInt: payosOrderInt,
+                paymentLinkId: d.paymentLinkId || "",
+                checkoutUrl: d.checkoutUrl || "",
+                qrImageUrl,
+                bin: d.bin || "970422",
+                accountNumber: d.accountNumber || "",
+                accountName: d.accountName || "",
+                description: d.description || descClean,
+                amount: finalTotal
+              };
+            }
+          } catch (_) {}
         }
 
         const order = {
           orderCode,
+          payosOrderInt,
+          payos: payosData,
           date: nowVi(),
           createdAt: new Date().toISOString(),
           status,
@@ -468,7 +553,7 @@
           customerName,
           customerContact,
           transferRef,
-          memo: "GYT " + orderCode,
+          memo: payosData ? payosData.description : ("GYT " + orderCode),
           coupon: appliedCoupon,
           subtotal,
           discount,
@@ -576,6 +661,45 @@
           saveLocalDb(db);
         }
         return { ok: true, matchedOrders, matchedTopups };
+      }
+
+      case "webhook_payos": {
+        const payosCfg = (db.settings && db.settings.payos) || {};
+        if (!payosCfg.checksumKey) return { ok: false, error: "PayOS Checksum Key chưa được cấu hình" };
+        const d = input.data || {};
+        const keys = Object.keys(d).sort();
+        const signStr = keys.map((k) => `${k}=${d[k] == null ? "" : d[k]}`).join("&");
+        const expected = await hmacSha256Hex(signStr, payosCfg.checksumKey.trim());
+        if (input.signature && input.signature !== expected) {
+          return { ok: false, error: "Chữ ký Webhook PayOS không khớp" };
+        }
+        const orderInt = Number(d.orderCode || 0);
+        const amount = Number(d.amount || 0);
+        let matchedOrder = null;
+        let matchedTopup = null;
+        if (orderInt > 0 && amount > 0) {
+          db.orders.forEach((o) => {
+            if (o.status === "pending" && Number(o.payosOrderInt) === orderInt && amount >= Number(o.totalPaid)) {
+              o.status = "paid";
+              o.approvedAt = new Date().toISOString();
+              o.approvedBy = "webhook_payos";
+              matchedOrder = o.orderCode;
+            }
+          });
+          db.topups.forEach((tp) => {
+            if (tp.status === "pending" && Number(tp.payosOrderInt) === orderInt && amount >= Number(tp.paid)) {
+              tp.status = "approved";
+              tp.approvedAt = new Date().toISOString();
+              tp.approvedBy = "webhook_payos";
+              if (db.users[tp.username]) {
+                db.users[tp.username].balance = (Number(db.users[tp.username].balance) || 0) + Number(tp.credit);
+              }
+              matchedTopup = tp.topupCode;
+            }
+          });
+          saveLocalDb(db);
+        }
+        return { ok: true, error: 0, message: "Ok", matchedOrder, matchedTopup };
       }
 
       case "submit_review": {
@@ -756,6 +880,15 @@
         if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
         if (input.paymentMode) db.settings.paymentMode = input.paymentMode;
         if (input.webhookSecret) db.settings.webhookSecret = input.webhookSecret;
+        if (input.payos && typeof input.payos === "object") {
+          const prev = db.settings.payos || {};
+          db.settings.payos = {
+            enabled: !!input.payos.enabled,
+            clientId: input.payos.clientId != null ? String(input.payos.clientId).trim() : (prev.clientId || ""),
+            apiKey: input.payos.apiKey != null ? String(input.payos.apiKey).trim() : (prev.apiKey || ""),
+            checksumKey: input.payos.checksumKey != null ? String(input.payos.checksumKey).trim() : (prev.checksumKey || "")
+          };
+        }
         if (input.bank) db.settings.bank = input.bank;
         if (input.coupons) db.settings.coupons = input.coupons;
         if (input.topupTiers) db.settings.topupTiers = input.topupTiers;
@@ -816,6 +949,23 @@
         });
         saveLocalDb(db);
         return { ok: true };
+      }
+
+      case "admin_test_payos": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const po = input.payos || db.settings.payos || {};
+        const cid = String(po.clientId || "").trim();
+        const ak = String(po.apiKey || "").trim();
+        const ck = String(po.checksumKey || "").trim();
+        if (!cid || !ak || !ck) {
+          return { ok: false, error: "Vui lòng nhập đủ cả 3 khóa: Client ID, API Key và Checksum Key" };
+        }
+        const sampleSig = (await hmacSha256Hex("amount=10000&cancelUrl=https://gocytuong.vn&description=GYT&orderCode=1&returnUrl=https://gocytuong.vn", ck)).slice(0, 16);
+        return {
+          ok: true,
+          message: `Đã xác thực cấu trúc 3 khóa & tạo chữ ký HMAC-SHA256 (${sampleSig}...) • Đưa lên hosting PHP để chạy cURL trực tiếp tới PayOS`
+        };
       }
 
       default:

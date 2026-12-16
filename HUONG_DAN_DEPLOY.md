@@ -16,7 +16,10 @@ Hệ thống v2.1 hỗ trợ **Dual-Engine** (tự động nhận diện Hosting
 2. **🧾 Đơn hàng:** Duyệt / từ chối đơn chuyển khoản VietQR, sao chép **Mã PIN kích hoạt 6 ký tự** gửi Zalo cho khách mở khóa tức thì, mở chat Zalo khách hàng 1 chạm.
 3. **💳 Nạp ví & User:** Duyệt cộng số dư Ví B2B (+10% / +15% / +20%), cộng/trừ ví thủ công, cấp lại mật khẩu cho thành viên quên PIN, khóa/mở khóa tài khoản.
 4. **🖼 Kho mẫu & Link tải:** Thêm mẫu mới, sửa giá B2C/B2B, tải ảnh đại diện (tự động nén WebP), gắn **Link Canva Template** và **Link Google Drive PSD/AI/CDR + Bộ Font** (chỉ mở khóa khi đơn ở trạng thái `paid`).
-5. **🏦 VietQR & Coupon:** Đổi STK ngân hàng nhận VietQR động, chuyển chế độ `Đối soát An toàn` ↔ `Tự động duyệt Demo`, lấy URL Webhook SePay/Casso, tạo/tắt/xóa mã giảm giá.
+5. **🏦 PayOS, VietQR & ưu đãi:**
+   - **Gắn sẵn bộ 3 khóa PayOS (`Client ID`, `API Key`, `Checksum Key`)**: Lấy tại https://my.payos.vn → Kênh thanh toán → dán 3 khóa vào ô cấu hình trong `admin.html` → tích chọn **Kích hoạt cổng PayOS** → bấm **Lưu khóa PayOS** và **Kiểm tra chữ ký & kết nối**.
+   - **Webhook PayOS 24/7:** Khi chạy trên hosting PHP, sao chép đường dẫn `https://<ten-mien>/api.php?action=webhook_payos` dán vào cấu hình Webhook trên `my.payos.vn` (ngoài ra `api.php` cũng tự động đối soát trạng thái `PAID` trực tiếp từ `api-merchant.payos.vn/v2/payment-requests` mỗi 3 giây ngay cả khi chưa gắn Webhook).
+   - Đổi STK ngân hàng nhận VietQR động, lấy URL Webhook SePay/Casso, tạo/tắt/xóa mã giảm giá.
 6. **💬 Đánh giá & Liên hệ:** Ẩn/xóa đánh giá rác và xử lý phiếu yêu cầu hỗ trợ kỹ thuật.
 7. **🔒 Bảo mật & Sao lưu:** Đổi mật khẩu Admin, Xuất/Nhập toàn bộ dữ liệu hệ thống ra tệp `.json`.
 

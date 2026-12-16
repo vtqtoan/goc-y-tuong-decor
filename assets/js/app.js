@@ -818,8 +818,21 @@
     const fallbackQr = bank.qrImage || "assets/images/qr_mb_0336676216.png";
     const user = PREFS.currentUserProfile;
     const isDemoAuto = RUNTIME_SETTINGS.paymentMode === "demo_auto";
+    const isPayosLive = !!RUNTIME_SETTINGS.payosEnabled;
 
-    const methodHtml = CHECKOUT_METHOD === "guest_qr" ? `
+    const methodHtml = CHECKOUT_METHOD === "guest_qr" ? (isPayosLive ? `
+      <div class="field">
+        <label for="guestContactInput">SĐT Zalo hoặc Email nhận bảo hành &amp; tra cứu đơn *</label>
+        <input id="guestContactInput" type="text" required value="${esc(user ? user.username : PREFS.lastGuestContact)}" placeholder="Ví dụ: 0912345678 hoặc email@gmail.com" />
+      </div>
+      <div class="info-panel" style="padding:14px;margin-bottom:10px;border-color:var(--teal);">
+        <div style="font-weight:700;color:var(--teal);font-size:13.5px;margin-bottom:4px;">⚡ Cổng thanh toán tự động PayOS 24/7</div>
+        <div style="font-size:12.5px;color:var(--ink-2);">Hệ thống sẽ khởi tạo mã QR tài khoản ảo định danh riêng cho đơn hàng của bạn và tự động mở khóa tệp ngay sau 2 giây khi chuyển khoản thành công.</div>
+      </div>
+      <button type="button" class="btn btn-teal btn-block" id="btnSubmitQrOrder" onclick="submitGuestVietQrOrder()">
+        Tạo mã QR PayOS (${fmtMoney(finalTotal)}) →
+      </button>
+    ` : `
       <div class="field">
         <label for="guestContactInput">SĐT Zalo hoặc Email nhận bảo hành &amp; tra cứu đơn *</label>
         <input id="guestContactInput" type="text" required value="${esc(user ? user.username : PREFS.lastGuestContact)}" placeholder="Ví dụ: 0912345678 hoặc email@gmail.com" />
@@ -866,7 +879,7 @@
           ${isDemoAuto ? "✓ Xác nhận đã chuyển khoản &amp; Mở khóa file ngay" : "✓ Tôi đã chuyển khoản VietQR — Gửi đối soát đơn"}
         </button>
       </div>
-    ` : (user ? `
+    `) : (user ? `
       <div class="info-panel" style="padding:14px;margin-bottom:12px;">
         <div class="summary-line">
           <span>Tài khoản ví:</span><strong>${esc(user.username)}</strong>
@@ -956,7 +969,8 @@
       coupon: APPLIED_COUPON,
       method: "guest_qr",
       customerContact: contact,
-      transferRef
+      transferRef,
+      clientOriginUrl: window.location.href.replace(/[?#].*$/, "").replace(/\/[^/]*$/, "")
     }, PREFS.userToken);
 
     if (btn) btn.disabled = false;
@@ -1129,11 +1143,44 @@
       return;
     }
 
-    // Pending verification view
+    // Pending verification view (with PayOS Virtual Account QR when available)
+    const po = o.payos || null;
+    const poBoxHtml = po ? `
+      <div class="qr-box" style="margin-bottom:12px;">
+        ${po.qrImageUrl ? `<img src="${esc(po.qrImageUrl)}" alt="Mã VietQR PayOS định danh" />` : ""}
+        <div style="font-size:12px;color:#0F766E;font-weight:700;">Quét mã PayOS bên trên — Hệ thống tự mở khóa tệp trong 2–3 giây sau khi chuyển khoản</div>
+        <div class="qr-meta-grid">
+          <div class="qr-meta-row"><span>Chủ tài khoản</span><strong>${esc(po.accountName || "")}</strong></div>
+          <div class="qr-meta-row">
+            <span>STK định danh PayOS</span>
+            <span class="qr-meta-val">
+              <strong>${esc(po.accountNumber || "")}</strong>
+              <button type="button" class="copy-chip" onclick="copyTransferField('${esc(po.accountNumber || "")}', 'STK PayOS')">Chép</button>
+            </span>
+          </div>
+          <div class="qr-meta-row">
+            <span>Số tiền</span>
+            <span class="qr-meta-val">
+              <strong class="price-num" style="color:var(--accent);">${fmtMoney(o.totalPaid)}</strong>
+              <button type="button" class="copy-chip" onclick="copyTransferField('${o.totalPaid}', 'số tiền')">Chép</button>
+            </span>
+          </div>
+          <div class="qr-meta-row">
+            <span>Nội dung CK</span>
+            <span class="qr-meta-val">
+              <strong>${esc(po.description || o.memo)}</strong>
+              <button type="button" class="copy-chip" onclick="copyTransferField('${esc(po.description || o.memo)}', 'nội dung CK')">Chép</button>
+            </span>
+          </div>
+        </div>
+        ${po.checkoutUrl ? `<a class="btn btn-teal btn-sm btn-block" href="${esc(po.checkoutUrl)}" target="_blank" rel="noopener">↗ Mở cổng thanh toán PayOS trực tiếp</a>` : ""}
+      </div>
+    ` : "";
+
     body.innerHTML = `
       <div style="background:var(--accent-soft);border:1px solid var(--accent);padding:14px;border-radius:12px;margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong style="color:var(--accent);font-size:15px;">⏳ Đang chờ xác nhận VietQR — #${esc(o.orderCode)}</strong>
+          <strong style="color:var(--accent);font-size:15px;">⏳ ${po ? "Đang chờ thanh toán PayOS" : "Đang chờ xác nhận VietQR"} — #${esc(o.orderCode)}</strong>
           <button type="button" class="copy-chip" onclick="copyTransferField('${esc(o.orderCode)}', 'Mã đơn')">Chép mã</button>
         </div>
         <div style="font-size:12.5px;color:var(--ink-2);margin-top:6px;">
@@ -1141,9 +1188,11 @@
           SĐT/Email tra cứu: <strong>${esc(o.customerContact)}</strong>
         </div>
         <div style="font-size:12px;color:var(--muted);margin-top:8px;">
-          Trang này tự động kiểm tra mỗi 3 giây. Ngay khi hệ thống Webhook / Quản trị viên duyệt giao dịch, link tải Canva &amp; PSD sẽ tự động mở khóa tại đây!
+          Trang này tự động kiểm tra mỗi 3 giây. Ngay khi giao dịch hoàn tất, link tải Canva &amp; PSD sẽ tự động mở khóa tại đây.
         </div>
       </div>
+
+      ${poBoxHtml}
 
       <div class="info-panel" style="padding:12px 14px;margin-bottom:12px;">
         <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Có Mã kích hoạt nhanh từ Zalo / Admin?</div>
@@ -1634,9 +1683,26 @@
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
     const sp = params.get("sp");
+    const payosState = params.get("payos");
+    const payosOrder = params.get("order");
+
     if (tab && document.getElementById(`tab-${tab}`)) switchTab(tab, false);
     if (sp && getCatalog().some((p) => p.id === sp)) {
       openProductDetail(sp);
+    }
+    if (payosState && payosOrder) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("payos");
+      cleanUrl.searchParams.delete("order");
+      history.replaceState({}, "", cleanUrl.toString());
+      const checkRes = await window.GY_BACKEND.call("check_order", { orderCode: payosOrder });
+      if (checkRes && checkRes.ok && checkRes.order) {
+        ACTIVE_SUBMITTED_ORDER = checkRes.order;
+        cacheGuestOrderLocally(checkRes.order);
+        renderCheckoutSubmittedView();
+        openModal("checkoutModal");
+        if (checkRes.order.status === "pending") startOrderPolling(checkRes.order.orderCode);
+      }
     }
 
     // React instantly when Admin approves order / edits catalog in sibling tab
