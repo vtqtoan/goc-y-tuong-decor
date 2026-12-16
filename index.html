@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Góc Ý Tưởng Backdrop &amp; Decor — Kho Tài Nguyên Thiết Kế Chuẩn In 24/7</title>
+  <meta name="description" content="Kho tài nguyên thiết kế Backdrop &amp; Decor bản quyền giao tự động 24/7 qua VietQR. Phân tách rõ gói Canva giá mềm B2C (29k-59k) và tệp gốc PSD/AI CMYK 300 DPI tách layer cho tiệm in, studio B2B." />
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <!-- Announcement Bar -->
+  <div class="promo-bar">
+    <span class="promo-pill">24/7 AUTO</span>
+    <span id="promoText">Giao file thiết kế tự động 24/7 — Tự động giảm 10% đơn đầu với mã</span>
+    <button type="button" class="promo-copy-btn" onclick="copyCoupon('THANHVIENMOI')">THANHVIENMOI 📋</button>
+  </div>
+
+  <!-- Compact Sticky Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-mark" onclick="switchTab('home')" role="button" tabindex="0">
+        <img class="brand-logo" src="assets/images/img_1792318803_764.jpg" alt="Logo Góc Ý Tưởng Backdrop &amp; Decor" />
+        <div class="brand-text">
+          <span class="brand-name">Góc Ý Tưởng</span>
+          <span class="brand-sub">Backdrop &amp; Decor • 300 DPI</span>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="Điều hướng chính">
+        <button type="button" class="nav-btn active" data-tab="home" onclick="switchTab('home')" data-i18n="navHome">Trang chủ</button>
+        <button type="button" class="nav-btn" data-tab="products" onclick="switchTab('products')" data-i18n="navProducts">Kho mẫu</button>
+        <button type="button" class="nav-btn" data-tab="guide" onclick="switchTab('guide')" data-i18n="navGuide">Hướng dẫn in</button>
+        <button type="button" class="nav-btn" data-tab="about" onclick="switchTab('about')" data-i18n="navAbout">Giới thiệu</button>
+        <button type="button" class="nav-btn" data-tab="reviews" onclick="switchTab('reviews')" data-i18n="navReviews">Đánh giá</button>
+        <button type="button" class="nav-btn" data-tab="contact" onclick="switchTab('contact')" data-i18n="navContact">Liên hệ</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="icon-chip hide-mobile" id="langBtn" onclick="toggleLang()" title="Chuyển ngôn ngữ VI/EN">VI</button>
+        <button type="button" class="icon-chip hide-mobile" id="unitBtn" onclick="toggleUnit()" title="Đổi đơn vị kích thước Mét / Feet">Mét</button>
+        <button type="button" class="icon-chip" id="themeBtn" onclick="toggleTheme()" aria-label="Đổi giao diện Sáng/Tối">☀️</button>
+        <button type="button" class="icon-chip hide-mobile" onclick="openLibraryModal()" data-i18n="lblLibrary">Đã mua</button>
+        <button type="button" class="icon-chip wallet-chip hide-mobile" id="walletBtn" onclick="openWalletAction()">
+          <span class="price-num" id="headerWalletBalance">0 đ</span> (+ Nạp)
+        </button>
+        <button type="button" class="icon-chip" onclick="toggleCartDrawer(true)" aria-label="Mở giỏ hàng">
+          🛒 <span class="hide-mobile" data-i18n="lblCart">Giỏ</span> <span class="cart-badge" id="cartCount">0</span>
+        </button>
+        <button type="button" class="icon-chip primary-chip hide-mobile" id="accountBtn" onclick="openAccountModal()">Tài khoản</button>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileMenu(true)" aria-label="Mở menu">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== TAB 1: HOME ===================== -->
+    <section id="tab-home" class="page-section active">
+      <div class="container">
+        <div class="hero">
+          <div class="hero-grid">
+            <div>
+              <div class="hero-eyebrow" id="heroEyebrow">Hệ thống giao file tự động 24/7 • Chuẩn in 300 DPI</div>
+              <h1 class="hero-title" id="heroTitle">Kho tài nguyên thiết kế <span>Backdrop &amp; Decor</span> chuẩn in 24/7</h1>
+              <p class="hero-desc" id="heroDesc">Chọn mẫu, quét VietQR nhận file ngay trong 30 giây từ bất cứ đâu. Tách rõ gói Canva giá mềm cho gia đình và file gốc PSD/AI CMYK tách lớp cho tiệm in, studio.</p>
+
+              <div class="hero-tier-strip">
+                <div class="hero-tier-card">
+                  <strong>Gói Gia Đình (B2C) • <span class="price-num">29.000đ – 59.000đ</span></strong>
+                  <span>Link Canva tự đổi tên bé trên điện thoại + JPG 300 DPI, quét VietQR mua lẻ ngay.</span>
+                </div>
+                <div class="hero-tier-card">
+                  <strong>Gói Xưởng In (B2B) • <span class="price-num">79.000đ – 149.000đ</span></strong>
+                  <span>File gốc PSD tách layer + AI/CDR cắt CNC Formex, chuẩn CMYK, nạp ví tặng tới +20%.</span>
+                </div>
+              </div>
+
+              <div class="hero-cta-row">
+                <button type="button" class="btn btn-primary" onclick="switchTab('products')" id="ctaExplore">Khám phá kho 24 mẫu →</button>
+                <button type="button" class="btn btn-teal" onclick="jumpToCategory('free')" id="ctaFree">Tải thử miễn phí 0đ</button>
+                <button type="button" class="btn btn-secondary" onclick="openWalletAction()">Nạp ví B2B (+20%)</button>
+              </div>
+            </div>
+
+            <div class="hero-visual">
+              <div class="hero-frame">
+                <img src="assets/images/img_1792318820_257.jpg" alt="Mẫu thiết kế Backdrop tiệc sinh nhật tại Góc Ý Tưởng" />
+              </div>
+              <div class="hero-float-stat">
+                <div class="stat-mini"><strong>30 giây</strong><span>Giao tự động 24/7</span></div>
+                <div class="stat-mini"><strong>300 DPI</strong><span>CMYK tách layer</span></div>
+                <div class="stat-mini"><strong>Trọn đời</strong><span>Lưu kho Đã Mua</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pillars-grid">
+            <div class="pillar-card">
+              <div class="pillar-tag">01 • TỰ ĐỘNG 24/7</div>
+              <h3>Quét VietQR nhận file ngay</h3>
+              <p>Hỗ trợ mua lẻ trực tiếp không bắt tạo tài khoản ví, hoặc trừ số dư ví một chạm cho tiệm in chạy đơn gấp ban đêm.</p>
+            </div>
+            <div class="pillar-card">
+              <div class="pillar-tag">02 • CHUẨN IN KHỔ LỚN</div>
+              <h3>Tách sẵn Layer &amp; CMYK</h3>
+              <p>Minh bạch thông số kỹ thuật, xem trước cây Layer, kèm bộ font Việt hóa và đường cắt bế CNC Formex trên các mẫu B2B.</p>
+            </div>
+            <div class="pillar-card">
+              <div class="pillar-tag">03 • GIÁ PHÂN TẦNG</div>
+              <h3>Tối ưu cho cả B2C &amp; B2B</h3>
+              <p>Có 2 mẫu tải thử 0đ kiểm chứng độ nét, mẫu B2C từ 29.000đ và các gói Combo tiết kiệm 45% cho studio &amp; xưởng in.</p>
+            </div>
+            <div class="pillar-card">
+              <div class="pillar-tag">04 • TIẾP CẬN TOÀN CẦU</div>
+              <h3>Lưu trữ Đã Mua trọn đời</h3>
+              <p>100% online trên điện thoại và máy tính, hỗ trợ chuyển đổi Mét/Feet và giao diện song ngữ VI/EN cho kiều bào nước ngoài.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Featured & Free Products -->
+        <div class="section-block">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title" id="featuredTitle">Mẫu nổi bật &amp; Tải thử miễn phí</h2>
+              <p class="section-sub" id="featuredSub">Kiểm chứng độ nét trước với mẫu 0đ hoặc chọn ngay gói B2C / B2B phù hợp nhu cầu.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('products')">Xem tất cả 24 mẫu →</button>
+          </div>
+          <div class="product-grid" id="featuredGrid"></div>
+        </div>
+
+        <!-- Quick 3 Steps on Home -->
+        <div class="section-block">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">3 bước sở hữu phông tiệc chuẩn studio tại nhà</h2>
+              <p class="section-sub">Không cần rành Photoshop, bạn vẫn hoàn thành trong vài phút ở bất cứ tỉnh thành nào.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="switchTab('guide')">Xem hướng dẫn chọn chất liệu in →</button>
+          </div>
+          <div class="steps-grid">
+            <div class="step-card">
+              <div class="step-num">1</div>
+              <h3>Chọn mẫu &amp; Nhận tệp trong 30 giây</h3>
+              <p>Chọn gói Canva (B2C) hoặc PSD/AI tách lớp (B2B), quét mã VietQR trực tiếp hoặc trừ ví để tải file ngay về máy.</p>
+            </div>
+            <div class="step-card">
+              <div class="step-num">2</div>
+              <h3>Đổi tên bé &amp; Gửi tiệm in gần nhà</h3>
+              <p>Sửa tên, tuổi trực tiếp trên link Canva bằng điện thoại hoặc gửi file CMYK qua Zalo cho tiệm in quảng cáo tại địa phương.</p>
+            </div>
+            <div class="step-card">
+              <div class="step-num">3</div>
+              <h3>Căng khung &amp; Lưu kho trọn đời</h3>
+              <p>In bạt Hiflex đóng khoen hoặc Decal PP bồi Formex sắc nét. Tệp luôn được lưu trong mục Đã Mua để tải lại miễn phí.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: PRODUCTS CATALOG ===================== -->
+    <section id="tab-products" class="page-section">
+      <div class="container section-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Kho mẫu Backdrop &amp; Gói Combo</h2>
+            <p class="section-sub">Chuyển nhanh chế độ xem giá B2C (Canva) hoặc B2B (PSD/AI CMYK) và lọc theo định dạng, mức giá.</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetFilters()" data-i18n="lblResetFilter">Đặt lại bộ lọc</button>
+        </div>
+
+        <div class="filter-shell">
+          <div class="mode-switch-bar">
+            <div class="segment-toggle" role="group" aria-label="Chế độ hiển thị giá">
+              <button type="button" class="seg-btn active" id="segB2C" onclick="setPriceMode('b2c')">Gia đình B2C (29k–59k)</button>
+              <button type="button" class="seg-btn" id="segB2B" onclick="setPriceMode('b2b')">Tiệm in B2B • PSD/AI (79k–149k)</button>
+            </div>
+            <div class="search-inline">
+              <input type="search" id="searchInput" placeholder="Tìm mẫu thôi nôi, Safari, Boho, Combo..." oninput="renderCatalog()" />
+              <button type="button" class="btn btn-primary btn-sm" id="searchBtn" onclick="renderCatalog()" data-i18n="lblSearchBtn">Tìm</button>
+            </div>
+          </div>
+
+          <div class="cat-pills" id="categoryPills"></div>
+
+          <div class="filter-select-row">
+            <div class="filter-selects">
+              <select id="formatFilter" onchange="renderCatalog()" aria-label="Lọc theo định dạng tệp">
+                <option value="all">Tất cả định dạng file</option>
+                <option value="canva">Canva + JPG 300 DPI (B2C)</option>
+                <option value="psd">PSD tách layer CMYK</option>
+                <option value="vector">Vector AI / CDR cắt CNC</option>
+                <option value="combo">Gói Combo tiết kiệm</option>
+              </select>
+              <select id="priceFilter" onchange="renderCatalog()" aria-label="Lọc theo khoảng giá">
+                <option value="all">Tất cả mức giá</option>
+                <option value="free">Miễn phí (0 đ)</option>
+                <option value="under50">Dưới 50.000 đ</option>
+                <option value="50to100">50.000 đ – 100.000 đ</option>
+                <option value="100to200">100.000 đ – 200.000 đ</option>
+                <option value="over200">Trên 200.000 đ (Combo)</option>
+              </select>
+              <select id="sortFilter" onchange="renderCatalog()" aria-label="Sắp xếp mẫu">
+                <option value="featured">Mặc định / Nổi bật</option>
+                <option value="priceAsc">Giá: Thấp đến Cao</option>
+                <option value="priceDesc">Giá: Cao đến Thấp</option>
+                <option value="soldDesc">Bán chạy nhất</option>
+                <option value="nameAsc">Tên: A → Z</option>
+              </select>
+            </div>
+            <div class="result-count" id="catalogCount">Hiển thị 24 mẫu</div>
+          </div>
+        </div>
+
+        <div class="product-grid" id="catalogGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 3: PRINT GUIDE ===================== -->
+    <section id="tab-guide" class="page-section">
+      <div class="container section-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Hướng dẫn chỉnh sửa tên &amp; đặt in chuẩn nét</h2>
+            <p class="section-sub">Dành cho phụ huynh lần đầu tự chuẩn bị tiệc và đối tác tiệm in quảng cáo.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="jumpToCategory('free')">Tải mẫu 0đ thực hành ngay</button>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <h3>Chọn đúng gói phù hợp thiết bị</h3>
+            <p>Nếu dùng điện thoại và không rành đồ họa, hãy chọn gói B2C (29k–59k) kèm liên kết Canva mở sửa tên tuổi bé trong 2 phút. Nếu là tiệm in hoặc studio, chọn gói B2B để lấy tệp PSD/AI CMYK 300 DPI.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <h3>Gửi tệp qua Zalo ở chế độ HD / Tài liệu</h3>
+            <p>Khi gửi tệp cho tiệm in gần nhà qua Zalo, hãy chọn gửi dưới dạng Tệp (File/Document) hoặc bật nút HD để không bị nén giảm độ phân giải.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <h3>Chọn chất liệu in đúng không gian tiệc</h3>
+            <p>Nhắn tiệm in đúng kích thước tiêu chuẩn ghi trên mẫu (ví dụ 2,5m × 3,0m) và chọn Bạt Hiflex hoặc Decal PP bồi Formex theo bảng đối chiếu dưới đây.</p>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="info-panel">
+            <span class="badge badge-accent">TIẾT KIỆM • PHỔ BIẾN NHẤT</span>
+            <h3 style="margin-top:10px;">1. Bạt Hiflex Gân Mờ (Khung căng bạt)</h3>
+            <p style="color:var(--muted);font-size:14px;">Chi phí in tại địa phương chỉ khoảng 25.000đ – 40.000đ/m². Một tấm 2,5m × 3m chỉ tốn khoảng 200.000đ – 280.000đ tiền in.</p>
+            <ul class="clean-list">
+              <li>Chống nước, bền bỉ, dễ gấp gọn mang đi xa.</li>
+              <li>Yêu cầu tiệm in "chừa biên 3cm và đóng khoen 4 góc" để căng dây hoặc bắn khung sắt.</li>
+              <li>Phù hợp tiệc sân vườn, tiệc gia đình, nhà hàng có khung sẵn.</li>
+            </ul>
+          </div>
+          <div class="info-panel">
+            <span class="badge badge-teal">CHUẨN STUDIO • CAO CẤP</span>
+            <h3 style="margin-top:10px;">2. Decal PP Cán Mờ Bồi Formex (3mm – 5mm)</h3>
+            <p style="color:var(--muted);font-size:14px;">Bề mặt phẳng mịn, không phản xạ ánh đèn flash khi chụp ảnh, lên màu pastel cực chuẩn.</p>
+            <ul class="clean-list">
+              <li>Cắt CNC uốn lượn theo hình vòm, lâu đài, thú rừng Safari (dùng đường vector AI/CDR trong gói B2B).</li>
+              <li>Tạo hiệu ứng phân lớp 3D nổi bật như dịch vụ decor chuyên nghiệp.</li>
+              <li>Phù hợp tiệc thôi nôi trong nhà, sảnh tiệc khách sạn và studio chụp ảnh.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 4: ABOUT ===================== -->
+    <section id="tab-about" class="page-section">
+      <div class="container section-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Về Góc Ý Tưởng Backdrop &amp; Decor</h2>
+            <p class="section-sub">Nền tảng số hóa kho tài nguyên thiết kế tiệc chuẩn gu Việt, phục vụ song song B2C và B2B.</p>
+          </div>
+        </div>
+        <div class="compare-grid">
+          <div class="info-panel">
+            <h3>Sứ mệnh &amp; Giá trị khác biệt</h3>
+            <p style="font-size:14.5px;color:var(--ink-2);">Góc Ý Tưởng Backdrop &amp; Decor giải quyết điểm nghẽn giao dịch thủ công trên thị trường phông nền sự kiện. Thay vì phải chờ đợi người bán duyệt đơn hàng giờ hoặc tự loay hoay với các mẫu nước ngoài dễ vỡ nét khi in khổ lớn, mọi khách hàng từ TP.HCM, các tỉnh thành đến kiều bào ở nước ngoài đều có thể tiếp cận mẫu thiết kế chỉn chu chỉ trong 30 giây.</p>
+            <ul class="clean-list">
+              <li>Minh bạch 100% thông số kỹ thuật: xem trước cấu trúc Layer, hệ màu CMYK và kích thước thực tế (Mét / Feet).</li>
+              <li>Hỗ trợ cả khách mua lẻ từng đơn bằng VietQR lẫn đối tác xưởng in nạp ví hưởng chiết khấu tới 20%.</li>
+              <li>100% thiết kế sáng tạo độc bản, không sử dụng hình ảnh nhân vật vi phạm bản quyền.</li>
+            </ul>
+          </div>
+          <div class="info-panel">
+            <h3>Chính sách Hợp tác B2B &amp; Bản quyền</h3>
+            <p style="font-size:14.5px;color:var(--ink-2);">Dành riêng cho các tiệm in quảng cáo, đơn vị trang trí tiệc (Decor/Event) và nhà thiết kế tự do có tần suất mua mẫu hàng tuần:</p>
+            <ul class="clean-list">
+              <li>Nạp ví từ 200.000đ tặng ngay +10%; nạp từ 500.000đ tặng +15%; nạp từ 1.000.000đ tặng +20% số dư.</li>
+              <li>Mã ưu đãi riêng <strong>B2B15</strong> giảm 15% cho mọi đơn hàng hoặc gói Combo từ 200.000đ.</li>
+              <li>Giới thiệu đồng nghiệp nạp ví từ 300.000đ nhận thưởng ngay 50.000đ cho cả hai tài khoản.</li>
+              <li>Mọi mẫu đã mua được bảo hành lưu trữ trọn đời trong mục Đã Mua (nghiêm cấm chia sẻ file gốc công khai).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 5: REVIEWS ===================== -->
+    <section id="tab-reviews" class="page-section">
+      <div class="container section-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Đánh giá thực tế từ khách hàng &amp; đối tác</h2>
+            <p class="section-sub">Hiển thị trung thực số sao đánh giá và lắng nghe góp ý để cải thiện kho mẫu mỗi tuần.</p>
+          </div>
+        </div>
+
+        <div class="review-summary-bar">
+          <div class="rating-big">
+            <strong id="avgRatingNum">4.5</strong>
+            <div class="stars-row" id="avgRatingStars"></div>
+            <div class="review-meta" id="totalReviewsCount" style="margin-top:6px;">4 đánh giá đã xác thực</div>
+          </div>
+          <div>
+            <div style="font-weight:700;margin-bottom:8px;">Lọc theo số sao:</div>
+            <div class="cat-pills" style="margin-bottom:0;" id="reviewFilterPills">
+              <button type="button" class="cat-pill active" onclick="filterReviews(0, this)">Tất cả</button>
+              <button type="button" class="cat-pill" onclick="filterReviews(5, this)">5 sao</button>
+              <button type="button" class="cat-pill" onclick="filterReviews(4, this)">4 sao</button>
+              <button type="button" class="cat-pill" onclick="filterReviews(3, this)">3 sao trở xuống</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="reviews-grid" id="reviewsGrid"></div>
+
+        <div class="info-panel">
+          <h3>Gửi đánh giá trải nghiệm của bạn</h3>
+          <form id="reviewForm" onsubmit="handleReviewSubmit(event)">
+            <div class="form-grid">
+              <div class="field">
+                <label for="rvName">Tên của bạn hoặc Tên Tiệm in / Studio *</label>
+                <input id="rvName" type="text" required placeholder="Ví dụ: Chị Lan Anh / Xưởng In Minh Phát" />
+              </div>
+              <div class="field">
+                <label for="rvRole">Phân khúc &amp; Khu vực</label>
+                <input id="rvRole" type="text" placeholder="Ví dụ: Phụ huynh • TP. Hồ Chí Minh" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="rvStars">Mức độ hài lòng *</label>
+              <select id="rvStars">
+                <option value="5">5 sao — Rất hài lòng</option>
+                <option value="4">4 sao — Tốt</option>
+                <option value="3">3 sao — Bình thường</option>
+                <option value="2">2 sao — Cần cải thiện</option>
+                <option value="1">1 sao — Chưa hài lòng</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rvContent">Nhận xét chi tiết *</label>
+              <textarea id="rvContent" rows="3" required placeholder="Chia sẻ trải nghiệm tải tệp, chất lượng màu in hoặc điểm bạn muốn góp ý..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Gửi đánh giá</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 6: CONTACT ===================== -->
+    <section id="tab-contact" class="page-section">
+      <div class="container section-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Liên hệ &amp; Hỗ trợ kỹ thuật</h2>
+            <p class="section-sub">Hệ thống giao file hoạt động tự động 24/7 • Đội ngũ hỗ trợ đổi tên &amp; kỹ thuật in trực từ 08:00 – 22:30 hàng ngày.</p>
+          </div>
+        </div>
+
+        <div class="contact-cards">
+          <a class="contact-card" href="https://zalo.me/0336676216" target="_blank" rel="noopener">
+            <img class="contact-icon-img" src="assets/images/zalo-icon.svg" alt="Zalo hỗ trợ Góc Ý Tưởng" />
+            <div>
+              <strong style="display:block;font-size:15px;">Zalo Kỹ Thuật: 0336676216</strong>
+              <span style="font-size:13px;color:var(--muted);">Hỗ trợ mở layer, gửi lại file hoặc chỉnh tên bé (08:00 – 22:30).</span>
+            </div>
+          </a>
+          <a class="contact-card" href="https://www.facebook.com/share/1ByiRuasLX/?mibextid=wwXIfr" target="_blank" rel="noopener">
+            <div class="dock-btn fb" style="border:none;flex-shrink:0;">f</div>
+            <div>
+              <strong style="display:block;font-size:15px;">Fanpage Góc Ý Tưởng Backdrop &amp; Decor</strong>
+              <span style="font-size:13px;color:var(--muted);">Cập nhật bộ sưu tập mới hàng tuần theo mùa lễ và ưu đãi B2B.</span>
+            </div>
+          </a>
+          <div class="contact-card">
+            <div class="dock-btn" style="background:var(--accent-soft);color:var(--accent);border:none;flex-shrink:0;font-size:18px;">✉</div>
+            <div>
+              <strong style="display:block;font-size:15px;">Email: hotro@gocytuong.vn</strong>
+              <span style="font-size:13px;color:var(--muted);">Tiếp nhận đề xuất hợp tác tiệm in, xuất hóa đơn &amp; bản quyền.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-panel">
+          <h3>Gửi yêu cầu hỗ trợ nhanh</h3>
+          <form id="contactForm" onsubmit="handleContactSubmit(event)">
+            <div class="form-grid">
+              <div class="field">
+                <label for="ctName">Họ và tên *</label>
+                <input id="ctName" type="text" required placeholder="Nhập tên của bạn" />
+              </div>
+              <div class="field">
+                <label for="ctPhone">Số điện thoại / Zalo *</label>
+                <input id="ctPhone" type="tel" required pattern="0[35789][0-9]{8}" placeholder="10 chữ số, ví dụ: 0912345678" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="ctMsg">Nội dung cần hỗ trợ *</label>
+              <textarea id="ctMsg" rows="3" required placeholder="Ví dụ: Cần hỗ trợ đổi tên bé cho mã GY-001, cần xuất file CDR cắt CNC Formex..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Gửi yêu cầu hỗ trợ</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Unified Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <div class="brand-mark" style="margin-bottom:12px;" onclick="switchTab('home')">
+            <img class="brand-logo" src="assets/images/img_1792318803_764.jpg" alt="Logo Góc Ý Tưởng" />
+            <div class="brand-text">
+              <span class="brand-name">Góc Ý Tưởng Backdrop &amp; Decor</span>
+              <span class="brand-sub">Hiện Đại – Chỉn Chu – Sáng Tạo</span>
+            </div>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted);margin:0;">Kho tài nguyên sản phẩm số phông nền sự kiện B2C &amp; B2B giao tự động 24/7, chuẩn màu in CMYK 300 DPI và bảo hành tải lại trọn đời.</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Danh mục nổi bật</h4>
+          <ul class="footer-links">
+            <li><button type="button" onclick="jumpToCategory('free')">Mẫu tải thử miễn phí 0đ</button></li>
+            <li><button type="button" onclick="jumpToCategory('thoinhoi')">Backdrop Thôi nôi 1 tuổi</button></li>
+            <li><button type="button" onclick="jumpToCategory('safari')">Chủ đề Rừng xanh Safari</button></li>
+            <li><button type="button" onclick="jumpToCategory('luxury')">Backdrop Sang trọng VIP</button></li>
+            <li><button type="button" onclick="jumpToCategory('combo')">Combo B2B &amp; Lễ Tết</button></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Hỗ trợ &amp; Chính sách</h4>
+          <ul class="footer-links">
+            <li><button type="button" onclick="switchTab('guide')">Hướng dẫn chỉnh Canva &amp; đặt in</button></li>
+            <li><button type="button" onclick="switchTab('about')">Chính sách chiết khấu ví B2B</button></li>
+            <li><button type="button" onclick="openLibraryModal()">Kho Đã Mua bảo hành trọn đời</button></li>
+            <li><button type="button" onclick="switchTab('contact')">Hỗ trợ kỹ thuật qua Zalo</button></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Thông tin liên hệ chính thức</h4>
+          <ul class="footer-links">
+            <li>Email: <strong>hotro@gocytuong.vn</strong></li>
+            <li>Hotline / Zalo: <a href="tel:0336676216"><strong>0336676216</strong></a></li>
+            <li>Fanpage: <a href="https://www.facebook.com/share/1ByiRuasLX/?mibextid=wwXIfr" target="_blank" rel="noopener"><strong>Góc Ý Tưởng Backdrop &amp; Decor</strong></a></li>
+            <li>Giao file tự động: <strong>24/7</strong> | Tư vấn: <strong>08:00 – 22:30</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 Góc Ý Tưởng Backdrop &amp; Decor. Bản quyền sản phẩm số — nghiêm cấm chia sẻ tệp gốc công khai.</span>
+        <span style="display:inline-flex;align-items:center;gap:14px;">
+          <span>Thiết kế Hiện đại – Chỉn chu – Sáng tạo</span>
+          <a href="admin.html" class="badge badge-accent" title="Trang quản trị hệ thống">⚙ Quản trị Admin</a>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Floating Quick Contact Dock (Cleanly hides when any modal/drawer opens) -->
+  <div class="floating-dock" aria-label="Liên hệ nhanh">
+    <a class="dock-btn fb" href="https://www.facebook.com/share/1ByiRuasLX/?mibextid=wwXIfr" target="_blank" rel="noopener" title="Fanpage Góc Ý Tưởng">f</a>
+    <a class="dock-btn" href="https://zalo.me/0336676216" target="_blank" rel="noopener" title="Chat Zalo 0336676216">
+      <img src="assets/images/zalo-icon.svg" alt="Zalo" style="width:26px;height:26px;border-radius:6px;" />
+    </a>
+    <a class="dock-btn call" href="tel:0336676216" title="Gọi Hotline 0336676216">☎</a>
+  </div>
+
+  <!-- ===================== MOBILE MENU DRAWER ===================== -->
+  <div class="drawer-overlay" id="mobileMenuDrawer" onclick="if(event.target===this)toggleMobileMenu(false)">
+    <div class="drawer-panel">
+      <div class="modal-head">
+        <h3>Menu Góc Ý Tưởng</h3>
+        <button type="button" class="close-btn" onclick="toggleMobileMenu(false)">✕</button>
+      </div>
+      <div class="drawer-items">
+        <button type="button" class="btn btn-ghost btn-block" onclick="switchTab('home');toggleMobileMenu(false)">Trang chủ</button>
+        <button type="button" class="btn btn-ghost btn-block" onclick="switchTab('products');toggleMobileMenu(false)">Kho 24 mẫu &amp; Combo</button>
+        <button type="button" class="btn btn-ghost btn-block" onclick="switchTab('guide');toggleMobileMenu(false)">Hướng dẫn in ấn</button>
+        <button type="button" class="btn btn-ghost btn-block" onclick="switchTab('about');toggleMobileMenu(false)">Giới thiệu &amp; B2B</button>
+        <button type="button" class="btn btn-ghost btn-block" onclick="switchTab('reviews');toggleMobileMenu(false)">Đánh giá khách hàng</button>
+        <button type="button" class="btn btn-ghost btn-block" onclick="switchTab('contact');toggleMobileMenu(false)">Liên hệ hỗ trợ</button>
+        <hr style="border:none;border-top:1px solid var(--border);margin:6px 0;" />
+        <button type="button" class="btn btn-secondary btn-block" onclick="toggleMobileMenu(false);openLibraryModal()">Kho Đã Mua (Tải lại trọn đời)</button>
+        <button type="button" class="btn btn-teal btn-block" onclick="toggleMobileMenu(false);openWalletAction()">Ví B2B: <span id="mobileWalletBalance">0 đ</span> (+ Nạp)</button>
+        <button type="button" class="btn btn-primary btn-block" id="mobileAccountBtn" onclick="toggleMobileMenu(false);openAccountModal()">Đăng nhập / Tài khoản</button>
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="toggleLang()">Ngôn ngữ: <span id="mobileLangLabel">VI</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1;" onclick="toggleUnit()">Đơn vị: <span id="mobileUnitLabel">Mét</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== CART DRAWER ===================== -->
+  <div class="drawer-overlay" id="cartDrawer" onclick="if(event.target===this)toggleCartDrawer(false)">
+    <div class="drawer-panel">
+      <div class="modal-head">
+        <h3>Giỏ hàng của bạn</h3>
+        <button type="button" class="close-btn" onclick="toggleCartDrawer(false)">✕</button>
+      </div>
+      <div class="drawer-items" id="cartItemsList"></div>
+      <div class="drawer-foot">
+        <div class="summary-line total">
+          <span>Tổng tạm tính:</span>
+          <span class="price-num" id="cartSubtotal">0 đ</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="clearCart()">Xóa hết</button>
+          <button type="button" class="btn btn-primary" style="flex:1;" onclick="openCheckoutFromCart()">Tiến hành thanh toán →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== PRODUCT DETAIL MODAL ===================== -->
+  <div class="overlay" id="detailModal" onclick="if(event.target===this)closeModal('detailModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="detailTitle">Chi tiết sản phẩm</h3>
+        <button type="button" class="close-btn" onclick="closeModal('detailModal')">✕</button>
+      </div>
+      <div class="modal-body" id="detailContent"></div>
+    </div>
+  </div>
+
+  <!-- ===================== DUAL CHECKOUT MODAL ===================== -->
+  <div class="overlay" id="checkoutModal" onclick="if(event.target===this)closeModal('checkoutModal')">
+    <div class="modal-box sm">
+      <div class="modal-head">
+        <h3>Xác nhận thanh toán &amp; Nhận file ngay</h3>
+        <button type="button" class="close-btn" onclick="closeModal('checkoutModal')">✕</button>
+      </div>
+      <div class="modal-body" id="checkoutBody"></div>
+    </div>
+  </div>
+
+  <!-- ===================== ACCOUNT MODAL (LOGIN / REGISTER / FORGOT) ===================== -->
+  <div class="overlay" id="accountModal" onclick="if(event.target===this)closeModal('accountModal')">
+    <div class="modal-box sm">
+      <div class="modal-head">
+        <h3 id="accountModalTitle">Tài khoản thành viên &amp; Ví B2B</h3>
+        <button type="button" class="close-btn" onclick="closeModal('accountModal')">✕</button>
+      </div>
+      <div class="modal-body" id="accountBody"></div>
+    </div>
+  </div>
+
+  <!-- ===================== WALLET TOP-UP MODAL ===================== -->
+  <div class="overlay" id="topupModal" onclick="if(event.target===this)closeModal('topupModal')">
+    <div class="modal-box sm">
+      <div class="modal-head">
+        <h3>Nạp số dư Ví VietQR (Ưu đãi B2B tới +20%)</h3>
+        <button type="button" class="close-btn" onclick="closeModal('topupModal')">✕</button>
+      </div>
+      <div class="modal-body" id="topupBody"></div>
+    </div>
+  </div>
+
+  <!-- ===================== PURCHASED LIBRARY MODAL ===================== -->
+  <div class="overlay" id="libraryModal" onclick="if(event.target===this)closeModal('libraryModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Kho Đã Mua (Bảo hành tải lại trọn đời)</h3>
+        <button type="button" class="close-btn" onclick="closeModal('libraryModal')">✕</button>
+      </div>
+      <div class="modal-body" id="libraryBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/backend.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

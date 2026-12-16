@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bàn điều hành — Góc Ý Tưởng Backdrop &amp; Decor</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       Góc Ý Tưởng Studio Workbench — Designed with unslop (@heydamir, CC BY 4.0)
+       Warm print-studio neutral ramp cohesive with storefront (#F7F4EE / #C25E22)
+       4px spacing grid, weights 400–600, sentence case, nested radii, 1.5px icons
+       ========================================================================== */
+    :root {
+      --adm-sidebar: #F2EDE4;
+      --adm-bg: #F7F4EE;
+      --adm-card: #FDFBF7;
+      --adm-raised: #EFE9DF;
+      --adm-raised-hover: #E7DFD2;
+      --adm-line: rgba(31, 27, 22, 0.08);
+      --adm-line-strong: rgba(31, 27, 22, 0.16);
+      --adm-ink: #1F1B16;
+      --adm-ink-2: #5E554A;
+      --adm-muted: #786F63;
+      --adm-accent: #B8541A;
+      --adm-accent-hover: #9E4512;
+      --adm-accent-tint: rgba(184, 84, 26, 0.10);
+      --adm-pos: #16A34A;
+      --adm-neg: #DC2626;
+      --adm-warn: #B45309;
+      --adm-primary-btn-bg: #1F1B16;
+      --adm-primary-btn-fg: #FDFBF7;
+      --adm-shadow-sm: 0 1px 2px rgba(31, 27, 22, 0.05);
+      --adm-shadow-lg: 0 12px 32px rgba(31, 27, 22, 0.10);
+      --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-theme="dark"] {
+      --adm-sidebar: #12110F;
+      --adm-bg: #161513;
+      --adm-card: #1C1A18;
+      --adm-raised: #262421;
+      --adm-raised-hover: #302D29;
+      --adm-line: rgba(239, 233, 222, 0.08);
+      --adm-line-strong: rgba(239, 233, 222, 0.16);
+      --adm-ink: #EFE9DE;
+      --adm-ink-2: #AAA398;
+      --adm-muted: #8A847A;
+      --adm-accent: #E07A3C;
+      --adm-accent-hover: #EB8B50;
+      --adm-accent-tint: rgba(224, 122, 60, 0.14);
+      --adm-pos: #4CC38A;
+      --adm-neg: #E5484D;
+      --adm-warn: #F59E0B;
+      --adm-primary-btn-bg: #EFE9DE;
+      --adm-primary-btn-fg: #161513;
+      --adm-shadow-sm: none;
+      --adm-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.48);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: var(--adm-bg);
+      color: var(--adm-ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.modal-open {
+      overflow: hidden;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: 14px;
+      color: inherit;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--adm-accent);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .ico {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--adm-muted);
+    }
+
+    .ico svg {
+      width: 16px;
+      height: 16px;
+      stroke-width: 1.5;
+    }
+
+    /* Signature Detail: Print-studio registration crop marks (6px at 4 corners) */
+    .crop-marks {
+      position: relative;
+    }
+    .crop-marks::before,
+    .crop-marks::after {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      pointer-events: none;
+    }
+    .crop-marks::before {
+      border-top: 1px solid var(--adm-line-strong);
+      border-bottom: 1px solid var(--adm-line-strong);
+      mask-image: linear-gradient(to right, #000 8px, transparent 8px, transparent calc(100% - 8px), #000 calc(100% - 8px));
+      -webkit-mask-image: linear-gradient(to right, #000 8px, transparent 8px, transparent calc(100% - 8px), #000 calc(100% - 8px));
+    }
+    .crop-marks::after {
+      border-left: 1px solid var(--adm-line-strong);
+      border-right: 1px solid var(--adm-line-strong);
+      mask-image: linear-gradient(to bottom, #000 8px, transparent 8px, transparent calc(100% - 8px), #000 calc(100% - 8px));
+      -webkit-mask-image: linear-gradient(to bottom, #000 8px, transparent 8px, transparent calc(100% - 8px), #000 calc(100% - 8px));
+    }
+
+    /* ==========================================================================
+       Login View — Asymmetric Studio Split
+       ========================================================================== */
+    .login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .login-frame {
+      width: 100%;
+      max-width: 840px;
+      background: var(--adm-card);
+      border: 1px solid var(--adm-line);
+      border-radius: 16px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      overflow: hidden;
+      box-shadow: var(--adm-shadow-lg);
+    }
+
+    .login-aside {
+      background: var(--adm-sidebar);
+      border-right: 1px solid var(--adm-line);
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .login-main {
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--adm-line);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 20px;
+      color: var(--adm-ink);
+    }
+
+    .brand-caption {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--adm-muted);
+    }
+
+    .spec-sheet-preview {
+      background: var(--adm-card);
+      border: 1px solid var(--adm-line);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    /* ==========================================================================
+       Full-Viewport App Workbench Shell (Sidebar 256px + Fluid Main)
+       ========================================================================== */
+    .workbench {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr);
+    }
+
+    .sidebar {
+      background: var(--adm-sidebar);
+      border-right: 1px solid var(--adm-line);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px;
+      height: 40px;
+      border-radius: 8px;
+    }
+
+    .nav-group-label {
+      margin: 24px 0 8px;
+      padding: 0 12px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--adm-muted);
+    }
+
+    .nav-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .nav-item {
+      height: 36px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--adm-ink-2);
+      font-size: 14px;
+      font-weight: 400;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+
+    .nav-item:hover {
+      background: var(--adm-raised);
+      color: var(--adm-ink);
+    }
+
+    .nav-item.active {
+      background: var(--adm-card);
+      border-color: var(--adm-line);
+      color: var(--adm-ink);
+      font-weight: 500;
+      box-shadow: var(--adm-shadow-sm);
+    }
+
+    [data-theme="dark"] .nav-item.active {
+      background: var(--adm-raised);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .nav-item.active .ico {
+      color: var(--adm-accent);
+    }
+
+    .nav-count {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--adm-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .nav-count.has-pending {
+      color: var(--adm-accent);
+      font-weight: 500;
+    }
+
+    .sidebar-foot {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid var(--adm-line);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .engine-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 8px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--adm-muted);
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--adm-pos);
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       Main Fluid Workspace
+       ========================================================================== */
+    .workspace {
+      min-width: 0;
+      padding: 24px 32px 64px;
+      max-width: 1440px;
+      width: 100%;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 40px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .page-heading {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .page-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 28px;
+      line-height: 32px;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: var(--adm-ink);
+    }
+
+    .page-period {
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--adm-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mobile-rail {
+      display: none;
+    }
+
+    /* ==========================================================================
+       Buttons, Inputs, Keycaps & Controls (Radius 8px, Keycap 5px)
+       ========================================================================== */
+    .ctrl-btn {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--adm-line-strong);
+      background: var(--adm-card);
+      color: var(--adm-ink);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+
+    .ctrl-btn:hover {
+      background: var(--adm-raised);
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.98);
+    }
+
+    .ctrl-btn.primary {
+      background: var(--adm-primary-btn-bg);
+      color: var(--adm-primary-btn-fg);
+      border-color: var(--adm-primary-btn-bg);
+    }
+
+    .ctrl-btn.primary .ico {
+      color: currentColor;
+    }
+
+    .ctrl-btn.primary:hover {
+      opacity: 0.92;
+    }
+
+    .ctrl-btn.accent {
+      background: var(--adm-accent);
+      color: #FFFFFF;
+      border-color: var(--adm-accent);
+    }
+
+    .ctrl-btn.accent .ico {
+      color: #FFFFFF;
+    }
+
+    .ctrl-btn.accent:hover {
+      background: var(--adm-accent-hover);
+    }
+
+    .ctrl-btn.sm {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .ctrl-btn.icon-only {
+      width: 36px;
+      padding: 0;
+    }
+
+    .ctrl-btn.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--adm-ink-2);
+    }
+
+    .ctrl-btn.ghost:hover {
+      background: var(--adm-raised);
+      color: var(--adm-ink);
+    }
+
+    .ctrl-btn.danger-text {
+      color: var(--adm-neg);
+    }
+
+    .keycap {
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid var(--adm-line-strong);
+      background: var(--adm-raised);
+      color: var(--adm-ink-2);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background-color 120ms var(--ease-out);
+    }
+
+    .keycap:hover {
+      background: var(--adm-raised-hover);
+      color: var(--adm-ink);
+    }
+
+    .input-box,
+    .select-box,
+    .textarea-box {
+      width: 100%;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--adm-line-strong);
+      background: var(--adm-bg);
+      color: var(--adm-ink);
+      font-size: 13.5px;
+      transition: border-color 140ms var(--ease-out);
+    }
+
+    .textarea-box {
+      height: auto;
+      padding: 8px 12px;
+      line-height: 20px;
+    }
+
+    .input-box:focus,
+    .select-box:focus,
+    .textarea-box:focus {
+      outline: none;
+      border-color: var(--adm-accent);
+    }
+
+    .search-box-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      min-width: 240px;
+    }
+
+    .search-box-wrap .ico {
+      position: absolute;
+      left: 10px;
+      pointer-events: none;
+    }
+
+    .search-box-wrap .input-box {
+      padding-left: 32px;
+      padding-right: 36px;
+    }
+
+    .search-box-wrap .keycap {
+      position: absolute;
+      right: 8px;
+      pointer-events: none;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--adm-ink-2);
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    /* ==========================================================================
+       Stat Cards, Asymmetric Overview Split & Moments (Radius 12px)
+       ========================================================================== */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: var(--adm-card);
+      border: 1px solid var(--adm-line);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: var(--adm-shadow-sm);
+    }
+
+    .stat-label {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--adm-ink-2);
+      font-weight: 400;
+    }
+
+    .stat-figure {
+      font-size: 28px;
+      line-height: 32px;
+      font-weight: 500;
+      color: var(--adm-ink);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .stat-figure.is-accent {
+      color: var(--adm-accent);
+    }
+
+    .stat-delta {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--adm-muted);
+    }
+
+    .stat-delta .pos { color: var(--adm-pos); }
+    .stat-delta .warn { color: var(--adm-warn); }
+
+    .overview-split {
+      display: grid;
+      grid-template-columns: 1.72fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .panel-card {
+      background: var(--adm-card);
+      border: 1px solid var(--adm-line);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+      box-shadow: var(--adm-shadow-sm);
+    }
+
+    .overview-split .panel-card {
+      margin-bottom: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--adm-ink);
+    }
+
+    .panel-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--adm-muted);
+    }
+
+    /* Moment 1: Editorial Cashflow Curve SVG */
+    .chart-stage {
+      width: 100%;
+      height: 248px;
+      position: relative;
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--adm-muted);
+    }
+
+    .legend-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 2px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    /* Moment 2: Tactile Studio VietQR Settlement Pass */
+    .settlement-ticket {
+      background: var(--adm-raised);
+      border: 1px solid var(--adm-line-strong);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    [data-theme="dark"] .settlement-ticket {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .ticket-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .ticket-bank {
+      font-size: 12px;
+      color: var(--adm-ink-2);
+      font-weight: 500;
+    }
+
+    .ticket-acc {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: var(--adm-ink);
+      margin-bottom: 4px;
+    }
+
+    .ticket-holder {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--adm-muted);
+    }
+
+    /* Ranked Template Bars */
+    .rank-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .rank-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .rank-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .rank-name {
+      color: var(--adm-ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rank-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--adm-raised);
+      overflow: hidden;
+    }
+
+    .rank-fill {
+      height: 100%;
+      border-radius: 2px;
+      background: var(--adm-ink-2);
+    }
+
+    .rank-row:first-child .rank-fill {
+      background: var(--adm-accent);
+    }
+
+    /* ==========================================================================
+       Filter Segment Tabs & Clean Data Tables
+       ========================================================================== */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .seg-tabs {
+      display: inline-flex;
+      background: var(--adm-raised);
+      padding: 4px;
+      border-radius: 10px;
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+
+    .seg-tab {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--adm-ink-2);
+      font-size: 13px;
+      font-weight: 400;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+    }
+
+    .seg-tab:hover {
+      color: var(--adm-ink);
+    }
+
+    .seg-tab.active {
+      background: var(--adm-card);
+      color: var(--adm-ink);
+      font-weight: 500;
+      box-shadow: var(--adm-shadow-sm);
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    .data-table th {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--adm-line-strong);
+      color: var(--adm-muted);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .data-table th.align-right,
+    .data-table td.align-right {
+      text-align: right;
+    }
+
+    .data-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--adm-line);
+      vertical-align: middle;
+    }
+
+    .data-table tbody tr {
+      transition: background-color 120ms var(--ease-out);
+    }
+
+    .data-table tbody tr:hover {
+      background: rgba(128, 120, 108, 0.04);
+    }
+
+    .data-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .status-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--adm-ink-2);
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--adm-muted);
+      flex-shrink: 0;
+    }
+
+    .dot.paid { background: var(--adm-pos); }
+    .dot.pending { background: var(--adm-accent); }
+    .dot.rejected { background: var(--adm-neg); }
+
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .thumb-cell {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .thumb-frame {
+      width: 56px;
+      height: 42px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--adm-line);
+      background: var(--adm-raised);
+      flex-shrink: 0;
+    }
+
+    .thumb-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .empty-block {
+      padding: 32px 16px;
+      text-align: center;
+      color: var(--adm-muted);
+      font-size: 13.5px;
+    }
+
+    /* ==========================================================================
+       Panes & Modals (Nested Radius: Modal 16px -> Body 24px pad -> Controls 8px)
+       ========================================================================== */
+    .admin-pane {
+      display: none;
+    }
+
+    .admin-pane.active {
+      display: block;
+      animation: paneRise 220ms var(--ease-out);
+    }
+
+    @keyframes paneRise {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 17, 15, 0.56);
+      z-index: 120;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .overlay.open {
+      display: flex;
+    }
+
+    .modal-window {
+      width: 100%;
+      max-width: 720px;
+      max-height: 90vh;
+      background: var(--adm-card);
+      border: 1px solid var(--adm-line-strong);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: var(--adm-shadow-lg);
+    }
+
+    .modal-window.sm {
+      max-width: 440px;
+    }
+
+    .modal-top {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--adm-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-top h3 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 22px;
+      font-weight: 500;
+    }
+
+    .modal-scroll {
+      padding: 20px 24px;
+      overflow-y: auto;
+    }
+
+    .qr-preview-card {
+      background: #FFFFFF;
+      color: #1F1B16;
+      border: 1px solid var(--adm-line-strong);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+
+    .qr-preview-card img {
+      width: 200px;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid rgba(31, 27, 22, 0.08);
+    }
+
+    .toast-stack {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: var(--adm-ink);
+      color: var(--adm-card);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      box-shadow: var(--adm-shadow-lg);
+      transition: opacity 180ms var(--ease-out);
+    }
+
+    @media (max-width: 1080px) {
+      .stats-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .overview-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .login-frame {
+        grid-template-columns: 1fr;
+      }
+      .login-aside {
+        display: none;
+      }
+      .workbench {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        display: none;
+      }
+      .mobile-rail {
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        padding: 12px 16px;
+        background: var(--adm-sidebar);
+        border-bottom: 1px solid var(--adm-line);
+      }
+      .mobile-rail .nav-item {
+        width: auto;
+        white-space: nowrap;
+        height: 32px;
+        padding: 0 10px;
+        font-size: 13px;
+      }
+      .workspace {
+        padding: 20px 16px 48px;
+      }
+      .form-row-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .stats-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ===================== LOGIN SCREEN ===================== -->
+  <section id="adminLoginSection" class="login-screen">
+    <div class="login-frame">
+      <div class="login-aside">
+        <div class="brand-row">
+          <img class="brand-avatar" src="assets/images/img_1792318803_764.jpg" alt="Góc Ý Tưởng Backdrop &amp; Decor" />
+          <div>
+            <div class="brand-title">Góc Ý Tưởng</div>
+            <div class="brand-caption">Backdrop &amp; Decor • 300 DPI CMYK</div>
+          </div>
+        </div>
+
+        <div class="spec-sheet-preview crop-marks">
+          <div style="font-size:12px;color:var(--adm-muted);margin-bottom:8px;">Thông số bàn chế bản &amp; đối soát</div>
+          <div style="font-family:var(--font-display);font-size:20px;line-height:26px;font-weight:500;margin-bottom:12px;">
+            Quản lý đơn in VietQR, số dư ví xưởng in và kho bản vẽ tách lớp
+          </div>
+          <div class="mono" style="font-size:12px;color:var(--adm-ink-2);display:flex;flex-direction:column;gap:4px;">
+            <div>Kênh B2C  • Canva + JPG 300 DPI</div>
+            <div>Kênh B2B  • PSD / AI CMYK + CNC Formex</div>
+            <div>Đối soát  • MB Bank VietQR &amp; Webhook</div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--adm-muted);">
+          <span id="loginEngineLabel">Đang kiểm tra kết nối</span>
+          <a href="index.html" style="color:var(--adm-ink-2);font-weight:500;">Về trang bán hàng</a>
+        </div>
+      </div>
+
+      <div class="login-main">
+        <h1 style="margin:0 0 6px;font-family:var(--font-display);font-size:24px;line-height:30px;font-weight:500;">Đăng nhập quản trị</h1>
+        <p style="margin:0 0 24px;font-size:13.5px;color:var(--adm-ink-2);">Nhập tài khoản điều hành kho mẫu và cổng thanh toán</p>
+
+        <form onsubmit="handleAdminLogin(event)">
+          <div class="field">
+            <label for="admLoginUser">Tài khoản</label>
+            <input class="input-box" id="admLoginUser" type="text" required value="admin" placeholder="admin" />
+          </div>
+          <div class="field">
+            <label for="admLoginPass">Mật khẩu</label>
+            <input class="input-box" id="admLoginPass" type="password" required placeholder="Nhập mật khẩu" />
+          </div>
+          <div style="font-size:12px;line-height:18px;color:var(--adm-muted);background:var(--adm-raised);padding:10px 12px;border-radius:8px;margin-bottom:20px;">
+            Mặc định lần đầu: <span class="mono">admin</span> / <span class="mono">Admin@2026</span>. Đổi mật khẩu trong mục Bảo mật sau khi vào bàn điều hành.
+          </div>
+          <button type="submit" class="ctrl-btn primary" style="width:100%;height:40px;" id="btnAdminLoginSubmit">Vào bàn điều hành</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== FULL-VIEWPORT WORKBENCH ===================== -->
+  <section id="adminAppSection" style="display:none;">
+    <nav class="mobile-rail" id="mobileAdminNav" aria-label="Điều hướng di động"></nav>
+
+    <div class="workbench">
+      <aside class="sidebar" aria-label="Điều hướng quản trị">
+        <a href="index.html" class="sidebar-brand" title="Mở trang bán hàng">
+          <img class="brand-avatar" src="assets/images/img_1792318803_764.jpg" alt="Logo Góc Ý Tưởng" />
+          <div style="min-width:0;">
+            <div class="brand-title">Góc Ý Tưởng</div>
+            <div class="brand-caption">Bàn điều hành studio</div>
+          </div>
+        </a>
+
+        <div class="nav-group-label">Giao dịch &amp; đối soát</div>
+        <div class="nav-stack" id="navStackPrimary"></div>
+
+        <div class="nav-group-label">Kho tệp &amp; vận hành</div>
+        <div class="nav-stack" id="navStackSecondary"></div>
+
+        <div class="sidebar-foot">
+          <div class="engine-line">
+            <span class="live-dot"></span>
+            <span id="engineModeBadge" class="mono" style="font-size:11.5px;">Đang đồng bộ</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <a href="index.html" target="_blank" rel="noopener" class="ctrl-btn sm" style="flex:1;">Trang khách</a>
+            <button type="button" class="ctrl-btn sm" onclick="adminLogout()">Đăng xuất</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div class="page-heading">
+            <h1 class="page-title" id="paneTitle">Bàn điều hành</h1>
+            <span class="page-period" id="paneSubtitle">Tổng hợp dòng tiền &amp; kho bản vẽ</span>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="ctrl-btn sm" onclick="refreshDashboard()" id="admRefreshBtn"></button>
+            <button type="button" class="ctrl-btn sm icon-only" onclick="toggleAdminTheme()" id="admThemeBtn" aria-label="Đổi chế độ sáng tối"></button>
+          </div>
+        </header>
+
+        <div id="pane-overview" class="admin-pane active"></div>
+        <div id="pane-orders" class="admin-pane"></div>
+        <div id="pane-wallets" class="admin-pane"></div>
+        <div id="pane-products" class="admin-pane"></div>
+        <div id="pane-payments" class="admin-pane"></div>
+        <div id="pane-feedback" class="admin-pane"></div>
+        <div id="pane-security" class="admin-pane"></div>
+      </main>
+    </div>
+  </section>
+
+  <!-- PRODUCT EDITOR MODAL -->
+  <div class="overlay" id="prodEditModal" onclick="if(event.target===this)closeAdminModal('prodEditModal')">
+    <div class="modal-window">
+      <div class="modal-top">
+        <h3 id="prodEditModalTitle">Chỉnh sửa mẫu thiết kế</h3>
+        <button type="button" class="ctrl-btn sm icon-only" onclick="closeAdminModal('prodEditModal')" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-scroll" id="prodEditModalBody"></div>
+    </div>
+  </div>
+
+  <!-- USER MANAGEMENT MODAL -->
+  <div class="overlay" id="userEditModal" onclick="if(event.target===this)closeAdminModal('userEditModal')">
+    <div class="modal-window sm">
+      <div class="modal-top">
+        <h3 id="userEditModalTitle">Tài khoản thành viên</h3>
+        <button type="button" class="ctrl-btn sm icon-only" onclick="closeAdminModal('userEditModal')" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-scroll" id="userEditModalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/backend.js"></script>
+  <script src="assets/js/admin.js"></script>
+</body>
+</html>

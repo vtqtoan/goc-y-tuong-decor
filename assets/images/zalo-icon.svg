@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <rect width="48" height="48" rx="12" fill="#0068FF"/>
+  <path d="M24 10c-8.28 0-15 5.82-15 13 0 3.74 1.84 7.11 4.82 9.48-.16 1.72-.82 3.55-1.58 4.86-.2.34.12.74.5.64 2.38-.6 4.74-1.56 6.48-2.48 1.52.32 3.12.5 4.78.5 8.28 0 15-5.82 15-13S32.28 10 24 10z" fill="#FFFFFF"/>
+  <text x="24" y="27.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="11.5" fill="#0068FF">Zalo</text>
+</svg>

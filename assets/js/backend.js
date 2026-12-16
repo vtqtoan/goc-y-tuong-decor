@@ -1,0 +1,930 @@
+/* ==========================================================================
+   Góc Ý Tưởng Backdrop & Decor v2.1 — Unified Dual-Mode Backend Adapter
+   - Mode 1 ("php"): Kết nối trực tiếp api.php (ByetHost / cPanel / XAMPP / VPS)
+   - Mode 2 ("static"): Fallback đồng bộ qua localStorage khi chạy Netlify / python http.server
+   Đảm bảo index.html và admin.html hoạt động 100% khớp nghiệp vụ ở cả 2 môi trường.
+   ========================================================================== */
+
+(function () {
+  const SHARED_DB_KEY = "gy_v21_shared_db";
+  let ENGINE_MODE = "probing"; // "php" | "static"
+  let INIT_PROMISE = null;
+
+  function randHex(len) {
+    const arr = new Uint8Array(Math.ceil(len / 2));
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("").slice(0, len).toUpperCase();
+  }
+
+  async function sha256Salted(text) {
+    const raw = "GYT_V21_SALT::" + String(text || "");
+    if (window.crypto && window.crypto.subtle) {
+      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+      return "sha256$" + Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    // Fallback deterministic DJB2-x2 hash for non-secure file:// contexts
+    let h1 = 5381, h2 = 52711;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw.charCodeAt(i);
+      h1 = (h1 * 33) ^ c;
+      h2 = (h2 * 33) ^ (c + i);
+    }
+    return "djb2$" + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+  }
+
+  async function createDefaultLocalDb() {
+    const cfg = window.GY_CONFIG || {};
+    return {
+      meta: {
+        version: "2.1",
+        secret: randHex(32),
+        createdAt: new Date().toISOString()
+      },
+      admin: {
+        username: "admin",
+        passHash: await sha256Salted("Admin@2026")
+      },
+      settings: {
+        paymentMode: cfg.paymentMode || "manual_review",
+        webhookSecret: "gyt_wh_" + randHex(10).toLowerCase(),
+        bank: JSON.parse(JSON.stringify(cfg.bank || {
+          code: "MB",
+          name: "MB Bank (Ngân hàng Quân Đội)",
+          accountNo: "0336676216",
+          accountName: "TRAN THI HANH NGUYEN",
+          qrImage: "assets/images/qr_mb_0336676216.png"
+        })),
+        coupons: JSON.parse(JSON.stringify(cfg.coupons || {
+          THANHVIENMOI: { percent: 10, minOrder: 0, firstOrderOnly: true, active: true, label: "Giảm 10% đơn đầu tiên" },
+          B2B15: { percent: 15, minOrder: 200000, firstOrderOnly: false, active: true, label: "Giảm 15% đơn B2B/Combo từ 200.000đ" }
+        })),
+        topupTiers: JSON.parse(JSON.stringify(cfg.topupTiers || [
+          { amount: 100000, bonusPercent: 0, label: "Nạp cơ bản" },
+          { amount: 200000, bonusPercent: 10, label: "Tặng +10% B2B" },
+          { amount: 500000, bonusPercent: 15, label: "Tặng +15% Xưởng in" },
+          { amount: 1000000, bonusPercent: 20, label: "Tặng +20% Studio VIP" }
+        ]))
+      },
+      productOverrides: {},
+      deletedProducts: [],
+      orders: [
+        {
+          orderCode: "QR-7D4E19",
+          date: "17/12/2026 01:42:10",
+          createdAt: new Date(Date.now() - 1800 * 1000).toISOString(),
+          status: "pending",
+          method: "VietQR Chuyển khoản",
+          paymentChannel: "guest_qr",
+          username: null,
+          customerName: "Chị Minh Thư",
+          customerContact: "0908412689",
+          transferRef: "FT263519082",
+          memo: "GYT QR-7D4E19",
+          coupon: "THANHVIENMOI",
+          subtotal: 99000,
+          discount: 9900,
+          totalPaid: 89100,
+          activationPin: "K8M4P2",
+          items: [
+            { id: "GY-001", title: "Backdrop Thôi Nôi Phong Cách Hàn Quốc Tone Pastel Hồng Vàng", tier: "b2b", tierLabel: "PSD / AI CMYK 300 DPI", price: 99000 }
+          ]
+        },
+        {
+          orderCode: "WL-5A9C04",
+          date: "16/12/2026 21:15:34",
+          createdAt: new Date(Date.now() - 16 * 3600 * 1000).toISOString(),
+          status: "paid",
+          method: "Ví thành viên B2B",
+          paymentChannel: "wallet",
+          username: "xuongin_quanghuy",
+          customerName: "Xưởng In Quang Huy",
+          customerContact: "xuongin_quanghuy",
+          transferRef: "",
+          memo: "GYT WL-5A9C04",
+          coupon: "B2B15",
+          subtotal: 249000,
+          discount: 37350,
+          totalPaid: 211650,
+          activationPin: "H3N9Q1",
+          items: [
+            { id: "GY-CB-01", title: "Combo 5 Mẫu Thôi Nôi Pastel Hàn Quốc (Tiết Kiệm 45%)", tier: "combo", tierLabel: "Gói Combo PSD + Canva", price: 249000 }
+          ]
+        },
+        {
+          orderCode: "QR-3B8F22",
+          date: "15/12/2026 14:28:05",
+          createdAt: new Date(Date.now() - 38 * 3600 * 1000).toISOString(),
+          status: "paid",
+          method: "VietQR Chuyển khoản",
+          paymentChannel: "guest_qr",
+          username: null,
+          customerName: "Chị Lan Phương",
+          customerContact: "0937625140",
+          transferRef: "MBVCB.774120",
+          memo: "GYT QR-3B8F22",
+          coupon: "THANHVIENMOI",
+          subtotal: 49000,
+          discount: 4900,
+          totalPaid: 44100,
+          activationPin: "R6T2W9",
+          items: [
+            { id: "GY-003", title: "Backdrop Khu Vườn Bướm Hồng Pastel Dành Cho Bé Gái", tier: "b2c", tierLabel: "Canva + JPG 300 DPI", price: 49000 }
+          ]
+        }
+      ],
+      topups: [
+        {
+          topupCode: "TP-9C2F18",
+          username: "studio_hoanganh",
+          date: "17/12/2026 01:35:40",
+          createdAt: new Date(Date.now() - 2400 * 1000).toISOString(),
+          paid: 200000,
+          bonusPercent: 10,
+          credit: 220000,
+          memo: "NAPVI TP-9C2F18",
+          transferRef: "VCB.9182734",
+          status: "pending"
+        },
+        {
+          topupCode: "TP-4E1A07",
+          username: "xuongin_quanghuy",
+          date: "16/12/2026 19:50:12",
+          createdAt: new Date(Date.now() - 20 * 3600 * 1000).toISOString(),
+          paid: 500000,
+          bonusPercent: 15,
+          credit: 575000,
+          memo: "NAPVI TP-4E1A07",
+          transferRef: "MB.6629104",
+          status: "approved"
+        }
+      ],
+      users: {
+        xuongin_quanghuy: {
+          username: "xuongin_quanghuy",
+          passHash: await sha256Salted("QuangHuy@2026"),
+          recoveryHash: await sha256Salted("2468"),
+          balance: 363350,
+          locked: false,
+          created_at: new Date(Date.now() - 5 * 86400 * 1000).toISOString()
+        },
+        studio_hoanganh: {
+          username: "studio_hoanganh",
+          passHash: await sha256Salted("HoangAnh@2026"),
+          recoveryHash: await sha256Salted("1357"),
+          balance: 95000,
+          locked: false,
+          created_at: new Date(Date.now() - 3 * 86400 * 1000).toISOString()
+        }
+      },
+      reviews: JSON.parse(JSON.stringify(window.GY_DEFAULT_REVIEWS || [])),
+      contacts: [
+        {
+          id: "ct-seed-1",
+          name: "Anh Tuấn (Tiệm In Tuấn Phát)",
+          phone: "0918452310",
+          message: "Nhờ kỹ thuật kiểm tra giúp đường cắt bế Formex của bộ Combo Safari GY-CB-02 trên Corel X7",
+          date: "16/12/2026 22:14",
+          status: "new"
+        }
+      ]
+    };
+  }
+
+  async function loadLocalDb() {
+    try {
+      const raw = localStorage.getItem(SHARED_DB_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.admin && parsed.settings) return parsed;
+      }
+    } catch (_) {}
+    const fresh = await createDefaultLocalDb();
+    saveLocalDb(fresh);
+    return fresh;
+  }
+
+  function saveLocalDb(db) {
+    try {
+      localStorage.setItem(SHARED_DB_KEY, JSON.stringify(db));
+    } catch (_) {}
+  }
+
+  async function issueLocalToken(sub, role, secret) {
+    const exp = Math.floor(Date.now() / 1000) + 86400 * 7;
+    const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ sub, role, exp }))));
+    const sig = await sha256Salted(payload + "." + secret);
+    return payload + "." + sig;
+  }
+
+  async function verifyLocalToken(token, secret) {
+    if (!token || typeof token !== "string" || !token.includes(".")) return null;
+    const idx = token.indexOf(".");
+    const pStr = token.slice(0, idx);
+    const sig = token.slice(idx + 1);
+    const expected = await sha256Salted(pStr + "." + secret);
+    if (sig !== expected) return null;
+    try {
+      const claims = JSON.parse(decodeURIComponent(escape(atob(pStr))));
+      if (!claims || !claims.exp || claims.exp < Math.floor(Date.now() / 1000)) return null;
+      return claims;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function buildItemDelivery(item, overrides) {
+    const id = item.id || "";
+    const tier = item.tier || "b2c";
+    const ov = (overrides && overrides[id]) || {};
+    const b2c = ov.deliveryB2C || {};
+    const b2b = ov.deliveryB2B || {};
+    const defCanva = "https://www.canva.com/templates/?query=" + encodeURIComponent(id + " backdrop party");
+    const defDrive = "https://drive.google.com/drive/u/0/search?q=" + encodeURIComponent(id + "_CMYK_300DPI");
+
+    if (tier === "b2b" || tier === "combo") {
+      return {
+        canvaUrl: b2b.canvaUrl || b2c.canvaUrl || defCanva,
+        psdAiUrl: b2b.psdAiUrl || defDrive,
+        fontPackUrl: b2b.fontPackUrl || "",
+        note: b2b.note || "Gói Xưởng In B2B: PSD tách layer CMYK 300 DPI + Vector AI/CDR + Bộ Font Việt hóa."
+      };
+    }
+    return {
+      canvaUrl: b2c.canvaUrl || defCanva,
+      jpgHighResUrl: b2c.jpgHighResUrl || "",
+      note: b2c.note || "Gói Gia Đình B2C: Mở link Canva đổi tên bé trên điện thoại + Xuất PDF Print 300 DPI."
+    };
+  }
+
+  function formatOrderForClient(order, overrides) {
+    const copy = JSON.parse(JSON.stringify(order));
+    delete copy.activationPin;
+    if (copy.status === "paid") {
+      copy.items = (copy.items || []).map((it) => {
+        if (!it.delivery) it.delivery = buildItemDelivery(it, overrides);
+        return it;
+      });
+    } else {
+      copy.items = (copy.items || []).map((it) => {
+        delete it.delivery;
+        return it;
+      });
+    }
+    return copy;
+  }
+
+  function hasPriorPaidOrder(db, username, contact) {
+    const cNorm = String(contact || "").trim().toLowerCase();
+    return (db.orders || []).some((o) => {
+      if (o.status !== "paid" || Number(o.totalPaid) <= 0) return false;
+      if (username && o.username && o.username.toLowerCase() === username.toLowerCase()) return true;
+      if (cNorm && o.customerContact && String(o.customerContact).trim().toLowerCase() === cNorm) return true;
+      return false;
+    });
+  }
+
+  async function handleStaticCall(action, input, token) {
+    const db = await loadLocalDb();
+    const secret = db.meta.secret;
+    const nowVi = () => new Date().toLocaleString("vi-VN");
+
+    switch (action) {
+      case "ping":
+        return { ok: true, engine: "static-local-sync", version: "2.1" };
+
+      case "public_config": {
+        const safeOverrides = {};
+        Object.keys(db.productOverrides || {}).forEach((pid) => {
+          const copy = JSON.parse(JSON.stringify(db.productOverrides[pid]));
+          if (!copy.isFree) {
+            delete copy.deliveryB2C;
+            delete copy.deliveryB2B;
+          }
+          safeOverrides[pid] = copy;
+        });
+        const pubSettings = JSON.parse(JSON.stringify(db.settings));
+        delete pubSettings.webhookSecret;
+        return {
+          ok: true,
+          settings: pubSettings,
+          productOverrides: safeOverrides,
+          deletedProducts: db.deletedProducts || [],
+          reviews: (db.reviews || []).filter((r) => !r.hidden)
+        };
+      }
+
+      case "auth_register": {
+        const username = String(input.username || "").trim().toLowerCase();
+        const pass = String(input.password || "");
+        const pin = String(input.recoveryPin || "").trim();
+        if (!/^[a-z0-9_@.\-]{3,40}$/.test(username)) {
+          return { ok: false, error: "Tên tài khoản / SĐT cần từ 3–40 ký tự (chữ, số, dấu gạch dưới)." };
+        }
+        if (pass.length < 4) return { ok: false, error: "Mật khẩu cần tối thiểu 4 ký tự." };
+        if (pin.length < 4) return { ok: false, error: "Mã PIN khôi phục cần tối thiểu 4 ký tự (dùng khi quên mật khẩu)." };
+        if (db.users[username]) return { ok: false, error: "Tài khoản này đã tồn tại, vui lòng chuyển sang Đăng nhập." };
+
+        db.users[username] = {
+          username,
+          passHash: await sha256Salted(pass),
+          recoveryHash: await sha256Salted(pin),
+          balance: 0,
+          locked: false,
+          created_at: new Date().toISOString()
+        };
+        saveLocalDb(db);
+        const tk = await issueLocalToken(username, "user", secret);
+        return { ok: true, token: tk, user: { username, balance: 0, orders: [], topups: [] } };
+      }
+
+      case "auth_login": {
+        const username = String(input.username || "").trim().toLowerCase();
+        const pass = String(input.password || "");
+        const u = db.users[username];
+        if (!u) return { ok: false, error: "Không tìm thấy tài khoản này. Hãy đăng ký tài khoản mới!" };
+        if (u.locked) return { ok: false, error: "Tài khoản đang tạm khóa. Vui lòng liên hệ Zalo hỗ trợ." };
+        if ((await sha256Salted(pass)) !== u.passHash) return { ok: false, error: "Mật khẩu chưa chính xác." };
+
+        const orders = db.orders.filter((o) => o.username === username).map((o) => formatOrderForClient(o, db.productOverrides));
+        const topups = db.topups.filter((t) => t.username === username);
+        const tk = await issueLocalToken(username, "user", secret);
+        return { ok: true, token: tk, user: { username, balance: Number(u.balance) || 0, orders, topups } };
+      }
+
+      case "auth_reset_password": {
+        const username = String(input.username || "").trim().toLowerCase();
+        const pin = String(input.recoveryPin || "").trim();
+        const newPass = String(input.newPassword || "");
+        const u = db.users[username];
+        if (!u) return { ok: false, error: "Không tìm thấy tài khoản này." };
+        if (newPass.length < 4) return { ok: false, error: "Mật khẩu mới cần tối thiểu 4 ký tự." };
+        if ((await sha256Salted(pin)) !== u.recoveryHash) {
+          return { ok: false, error: "Mã PIN khôi phục không đúng. Nếu quên mã PIN, hãy nhắn Zalo 0336676216 để Admin cấp lại." };
+        }
+        u.passHash = await sha256Salted(newPass);
+        saveLocalDb(db);
+        return { ok: true };
+      }
+
+      case "user_me": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "user" || !db.users[claims.sub]) {
+          return { ok: false, error: "Phiên đăng nhập đã hết hạn." };
+        }
+        const u = db.users[claims.sub];
+        const orders = db.orders.filter((o) => o.username === u.username).map((o) => formatOrderForClient(o, db.productOverrides));
+        const topups = db.topups.filter((t) => t.username === u.username);
+        return { ok: true, user: { username: u.username, balance: Number(u.balance) || 0, orders, topups } };
+      }
+
+      case "create_order": {
+        const claims = await verifyLocalToken(token, secret);
+        const username = (claims && claims.role === "user" && db.users[claims.sub]) ? claims.sub : null;
+        const rawItems = Array.isArray(input.items) ? input.items : [];
+        if (!rawItems.length) return { ok: false, error: "Danh sách sản phẩm trống." };
+
+        const method = String(input.method || "guest_qr");
+        const couponCode = String(input.coupon || "").trim().toUpperCase();
+        let customerContact = String(input.customerContact || "").trim();
+        const customerName = String(input.customerName || "").trim();
+        const transferRef = String(input.transferRef || "").trim();
+
+        const catalog = mergeCatalog(window.GY_PRODUCTS || [], db.productOverrides, db.deletedProducts, true);
+        let subtotal = 0;
+        const items = rawItems.map((ri) => {
+          const p = catalog.find((x) => x.id === ri.id);
+          const tier = ri.tier || "b2c";
+          let price = Math.max(0, Number(ri.price) || 0);
+          let title = ri.title || ri.id;
+          if (p) {
+            title = p.title;
+            if (p.isFree) price = 0;
+            else if (p.isCombo) price = Number(p.priceB2B) || 0;
+            else if (tier === "b2b") price = Number(p.priceB2B) || 0;
+            else price = Number(p.priceB2C) || 0;
+          }
+          subtotal += price;
+          return { id: ri.id, title, tier, tierLabel: ri.tierLabel || tier, price };
+        });
+
+        let discount = 0;
+        let appliedCoupon = "";
+        if (couponCode && db.settings.coupons && db.settings.coupons[couponCode]) {
+          const cp = db.settings.coupons[couponCode];
+          if (cp.active !== false && subtotal >= Number(cp.minOrder || 0)) {
+            if (cp.firstOrderOnly && hasPriorPaidOrder(db, username, customerContact)) {
+              return { ok: false, error: `Mã ${couponCode} chỉ áp dụng cho đơn hàng đầu tiên của bạn.` };
+            }
+            discount = Math.round(subtotal * Number(cp.percent) / 100);
+            appliedCoupon = couponCode;
+          }
+        }
+
+        const finalTotal = Math.max(0, subtotal - discount);
+        const suffix = randHex(6);
+        let orderCode = "";
+        let status = "pending";
+        let methodLabel = "VietQR Chuyển khoản";
+
+        if (finalTotal === 0) {
+          orderCode = "FREE-" + suffix;
+          status = "paid";
+          methodLabel = "Tải thử miễn phí 0đ";
+        } else if (method === "wallet") {
+          if (!username) return { ok: false, error: "Vui lòng đăng nhập tài khoản để thanh toán bằng Ví B2B." };
+          const u = db.users[username];
+          if (u.locked) return { ok: false, error: "Tài khoản đang tạm khóa." };
+          if (Number(u.balance) < finalTotal) return { ok: false, error: "Số dư Ví B2B không đủ để thanh toán đơn hàng này." };
+          u.balance = Number(u.balance) - finalTotal;
+          orderCode = "WL-" + suffix;
+          status = "paid";
+          methodLabel = "Ví thành viên B2B";
+          if (!customerContact) customerContact = username;
+        } else {
+          if (!customerContact && !username) {
+            return { ok: false, error: "Vui lòng nhập SĐT Zalo hoặc Email để bảo hành & tra cứu đơn hàng." };
+          }
+          orderCode = (input.orderCode && /^QR-[A-Z0-9]{5,10}$/.test(input.orderCode)) ? input.orderCode : ("QR-" + suffix);
+          const dup = db.orders.find((o) => o.orderCode === orderCode);
+          if (dup) {
+            return { ok: true, order: formatOrderForClient(dup, db.productOverrides) };
+          }
+          status = db.settings.paymentMode === "demo_auto" ? "paid" : "pending";
+          methodLabel = "VietQR Chuyển khoản";
+        }
+
+        const order = {
+          orderCode,
+          date: nowVi(),
+          createdAt: new Date().toISOString(),
+          status,
+          method: methodLabel,
+          paymentChannel: method,
+          username,
+          customerName,
+          customerContact,
+          transferRef,
+          memo: "GYT " + orderCode,
+          coupon: appliedCoupon,
+          subtotal,
+          discount,
+          totalPaid: finalTotal,
+          activationPin: randHex(6),
+          items
+        };
+
+        db.orders.unshift(order);
+        saveLocalDb(db);
+        return {
+          ok: true,
+          order: formatOrderForClient(order, db.productOverrides),
+          balance: username ? db.users[username].balance : null
+        };
+      }
+
+      case "check_order": {
+        const code = String(input.orderCode || "").trim().toUpperCase();
+        const pin = String(input.activationPin || "").trim().toUpperCase();
+        const o = db.orders.find((x) => String(x.orderCode).toUpperCase() === code);
+        if (!o) return { ok: false, error: "Không tìm thấy mã đơn hàng này." };
+        if (pin && o.status === "pending" && o.activationPin && o.activationPin.toUpperCase() === pin) {
+          o.status = "paid";
+          o.approvedAt = new Date().toISOString();
+          o.approvedBy = "activation_pin";
+          saveLocalDb(db);
+        }
+        return { ok: true, order: formatOrderForClient(o, db.productOverrides) };
+      }
+
+      case "lookup_orders": {
+        const q = String(input.query || "").trim().toLowerCase();
+        if (q.length < 4) return { ok: false, error: "Vui lòng nhập tối thiểu 4 ký tự (Mã đơn hoặc SĐT / Email)." };
+        const matches = db.orders
+          .filter((o) => String(o.orderCode).toLowerCase() === q || (o.customerContact && String(o.customerContact).trim().toLowerCase() === q))
+          .map((o) => formatOrderForClient(o, db.productOverrides));
+        return { ok: true, orders: matches };
+      }
+
+      case "create_topup": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "user" || !db.users[claims.sub]) {
+          return { ok: false, error: "Vui lòng đăng nhập tài khoản trước khi nạp ví." };
+        }
+        const username = claims.sub;
+        const paid = Number(input.amount || input.paid || 0);
+        if (paid < 10000) return { ok: false, error: "Mức nạp tối thiểu là 10.000 đ." };
+
+        let bonusPercent = 0;
+        (db.settings.topupTiers || []).forEach((t) => {
+          if (paid >= Number(t.amount) && Number(t.bonusPercent) >= bonusPercent) bonusPercent = Number(t.bonusPercent);
+        });
+        const credit = paid + Math.round(paid * bonusPercent / 100);
+        const topupCode = (input.topupCode && /^TP-[A-Z0-9]{5,10}$/.test(input.topupCode)) ? input.topupCode : ("TP-" + randHex(6));
+        const autoApprove = db.settings.paymentMode === "demo_auto";
+        if (autoApprove) db.users[username].balance = (Number(db.users[username].balance) || 0) + credit;
+
+        const tp = {
+          topupCode,
+          username,
+          date: nowVi(),
+          createdAt: new Date().toISOString(),
+          paid,
+          bonusPercent,
+          credit,
+          memo: "NAPVI " + topupCode,
+          transferRef: String(input.transferRef || "").trim(),
+          status: autoApprove ? "approved" : "pending"
+        };
+        db.topups.unshift(tp);
+        saveLocalDb(db);
+        return { ok: true, topup: tp, balance: db.users[username].balance };
+      }
+
+      case "webhook_vietqr": {
+        const amount = Number(input.transferAmount || input.amount || 0);
+        const contentFlat = String(input.content || input.description || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const matchedOrders = [];
+        const matchedTopups = [];
+        if (amount > 0 && contentFlat) {
+          db.orders.forEach((o) => {
+            if (o.status !== "pending") return;
+            const cf = String(o.orderCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
+            if (cf && contentFlat.includes(cf) && amount >= Number(o.totalPaid)) {
+              o.status = "paid";
+              o.approvedAt = new Date().toISOString();
+              o.approvedBy = "webhook_vietqr";
+              matchedOrders.push(o.orderCode);
+            }
+          });
+          db.topups.forEach((tp) => {
+            if (tp.status !== "pending") return;
+            const cf = String(tp.topupCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
+            if (cf && contentFlat.includes(cf) && amount >= Number(tp.paid)) {
+              tp.status = "approved";
+              tp.approvedAt = new Date().toISOString();
+              tp.approvedBy = "webhook_vietqr";
+              if (db.users[tp.username]) {
+                db.users[tp.username].balance = (Number(db.users[tp.username].balance) || 0) + Number(tp.credit);
+              }
+              matchedTopups.push(tp.topupCode);
+            }
+          });
+          saveLocalDb(db);
+        }
+        return { ok: true, matchedOrders, matchedTopups };
+      }
+
+      case "submit_review": {
+        const name = String(input.name || "").trim();
+        const content = String(input.content || "").trim();
+        if (!name || !content) return { ok: false, error: "Vui lòng điền tên và nội dung đánh giá." };
+        const rv = {
+          id: "rv-" + Date.now(),
+          name,
+          role: String(input.role || "").trim() || "Khách hàng • TP. Hồ Chí Minh",
+          stars: Math.max(1, Math.min(5, Number(input.stars) || 5)),
+          date: new Date().toLocaleDateString("vi-VN"),
+          content,
+          hidden: false
+        };
+        db.reviews.unshift(rv);
+        saveLocalDb(db);
+        return { ok: true, review: rv };
+      }
+
+      case "submit_contact": {
+        const name = String(input.name || "").trim();
+        const phone = String(input.phone || "").trim();
+        const message = String(input.message || "").trim();
+        if (!name || !phone || !message) return { ok: false, error: "Vui lòng điền đủ họ tên, SĐT và nội dung." };
+        const ct = {
+          id: "ct-" + Date.now(),
+          name,
+          phone,
+          message,
+          date: nowVi(),
+          status: "new"
+        };
+        db.contacts.unshift(ct);
+        saveLocalDb(db);
+        return { ok: true, contact: ct };
+      }
+
+      // ================= ADMIN ENDPOINTS =================
+      case "admin_login": {
+        const u = String(input.username || "").trim();
+        const p = String(input.password || "");
+        if (u.toLowerCase() !== db.admin.username.toLowerCase() || (await sha256Salted(p)) !== db.admin.passHash) {
+          return { ok: false, error: "Tài khoản hoặc mật khẩu Quản trị viên không chính xác." };
+        }
+        const tk = await issueLocalToken(db.admin.username, "admin", secret);
+        return { ok: true, token: tk, adminUser: db.admin.username };
+      }
+
+      case "admin_dashboard": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Phiên quản trị hết hạn." };
+        const safeUsers = Object.values(db.users).map((u) => {
+          const paidOrders = db.orders.filter((o) => o.username === u.username && o.status === "paid");
+          return {
+            username: u.username,
+            balance: Number(u.balance) || 0,
+            locked: !!u.locked,
+            created_at: u.created_at || "",
+            orderCount: paidOrders.length,
+            totalSpent: paidOrders.reduce((s, o) => s + (Number(o.totalPaid) || 0), 0)
+          };
+        });
+        return {
+          ok: true,
+          adminUser: db.admin.username,
+          settings: db.settings,
+          productOverrides: db.productOverrides,
+          deletedProducts: db.deletedProducts,
+          orders: db.orders,
+          topups: db.topups,
+          users: safeUsers,
+          reviews: db.reviews,
+          contacts: db.contacts
+        };
+      }
+
+      case "admin_order_action": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const code = input.orderCode;
+        const sub = input.subAction;
+        if (sub === "delete") {
+          db.orders = db.orders.filter((o) => o.orderCode !== code);
+          saveLocalDb(db);
+          return { ok: true };
+        }
+        const o = db.orders.find((x) => x.orderCode === code);
+        if (!o) return { ok: false, error: "Không tìm thấy đơn hàng." };
+        if (sub === "approve") {
+          o.status = "paid";
+          o.approvedAt = new Date().toISOString();
+          o.approvedBy = claims.sub;
+        } else if (sub === "reject") {
+          if (o.status === "paid" && o.paymentChannel === "wallet" && o.username && db.users[o.username]) {
+            db.users[o.username].balance += Number(o.totalPaid) || 0;
+          }
+          o.status = "rejected";
+        } else if (sub === "pending") {
+          o.status = "pending";
+        }
+        if (input.adminNote) o.adminNote = input.adminNote;
+        saveLocalDb(db);
+        return { ok: true, order: o };
+      }
+
+      case "admin_topup_action": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const code = input.topupCode;
+        const sub = input.subAction;
+        if (sub === "delete") {
+          db.topups = db.topups.filter((t) => t.topupCode !== code);
+          saveLocalDb(db);
+          return { ok: true };
+        }
+        const tp = db.topups.find((x) => x.topupCode === code);
+        if (!tp) return { ok: false, error: "Không tìm thấy lệnh nạp ví." };
+        if (sub === "approve" && tp.status !== "approved") {
+          tp.status = "approved";
+          tp.approvedAt = new Date().toISOString();
+          if (db.users[tp.username]) db.users[tp.username].balance = (Number(db.users[tp.username].balance) || 0) + Number(tp.credit);
+        } else if (sub === "reject" && tp.status !== "rejected") {
+          if (tp.status === "approved" && db.users[tp.username]) {
+            db.users[tp.username].balance = Math.max(0, (Number(db.users[tp.username].balance) || 0) - Number(tp.credit));
+          }
+          tp.status = "rejected";
+        }
+        saveLocalDb(db);
+        return { ok: true, topup: tp };
+      }
+
+      case "admin_user_action": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const u = db.users[String(input.username || "").toLowerCase()];
+        if (!u) return { ok: false, error: "Không tìm thấy người dùng." };
+        if (input.subAction === "adjust_balance") {
+          u.balance = Math.max(0, (Number(u.balance) || 0) + (Number(input.delta) || 0));
+        } else if (input.subAction === "reset_password") {
+          if (String(input.newPassword || "").length < 4) return { ok: false, error: "Mật khẩu mới cần tối thiểu 4 ký tự." };
+          u.passHash = await sha256Salted(input.newPassword);
+          if (input.newPin) u.recoveryHash = await sha256Salted(input.newPin);
+        } else if (input.subAction === "toggle_lock") {
+          u.locked = !u.locked;
+        }
+        saveLocalDb(db);
+        return { ok: true };
+      }
+
+      case "admin_save_product": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const p = input.product;
+        if (!p || !p.id) return { ok: false, error: "Thiếu mã sản phẩm (ID)." };
+        db.productOverrides[p.id] = p;
+        db.deletedProducts = (db.deletedProducts || []).filter((id) => id !== p.id);
+        saveLocalDb(db);
+        return { ok: true, product: p };
+      }
+
+      case "admin_delete_product": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const pid = input.id;
+        delete db.productOverrides[pid];
+        if (!input.resetOnly && !(db.deletedProducts || []).includes(pid)) {
+          db.deletedProducts.push(pid);
+        } else if (input.resetOnly) {
+          db.deletedProducts = (db.deletedProducts || []).filter((id) => id !== pid);
+        }
+        saveLocalDb(db);
+        return { ok: true };
+      }
+
+      case "admin_save_settings": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        if (input.paymentMode) db.settings.paymentMode = input.paymentMode;
+        if (input.webhookSecret) db.settings.webhookSecret = input.webhookSecret;
+        if (input.bank) db.settings.bank = input.bank;
+        if (input.coupons) db.settings.coupons = input.coupons;
+        if (input.topupTiers) db.settings.topupTiers = input.topupTiers;
+        saveLocalDb(db);
+        return { ok: true, settings: db.settings };
+      }
+
+      case "admin_change_password": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        if ((await sha256Salted(input.currentPassword || "")) !== db.admin.passHash) {
+          return { ok: false, error: "Mật khẩu Admin hiện tại không đúng." };
+        }
+        if (String(input.newPassword || "").length < 6) {
+          return { ok: false, error: "Mật khẩu Admin mới phải từ 6 ký tự trở lên." };
+        }
+        if (input.newUsername) db.admin.username = String(input.newUsername).trim();
+        db.admin.passHash = await sha256Salted(input.newPassword);
+        db.meta.secret = randHex(32);
+        saveLocalDb(db);
+        const newTk = await issueLocalToken(db.admin.username, "admin", db.meta.secret);
+        return { ok: true, token: newTk, adminUser: db.admin.username };
+      }
+
+      case "admin_review_action": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        if (input.subAction === "delete") {
+          db.reviews = db.reviews.filter((r) => r.id !== input.id);
+        } else if (input.subAction === "toggle_hide") {
+          const r = db.reviews.find((x) => x.id === input.id);
+          if (r) r.hidden = !r.hidden;
+        }
+        saveLocalDb(db);
+        return { ok: true };
+      }
+
+      case "admin_contact_action": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        if (input.subAction === "delete") {
+          db.contacts = db.contacts.filter((c) => c.id !== input.id);
+        } else {
+          const c = db.contacts.find((x) => x.id === input.id);
+          if (c) c.status = input.subAction === "resolve" ? "resolved" : "new";
+        }
+        saveLocalDb(db);
+        return { ok: true };
+      }
+
+      case "admin_import_backup": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        const bk = input.backup;
+        if (!bk || typeof bk !== "object") return { ok: false, error: "Tệp sao lưu không hợp lệ." };
+        ["settings", "productOverrides", "deletedProducts", "orders", "topups", "reviews", "contacts"].forEach((k) => {
+          if (bk[k]) db[k] = bk[k];
+        });
+        saveLocalDb(db);
+        return { ok: true };
+      }
+
+      default:
+        return { ok: false, error: "Unknown action: " + action };
+    }
+  }
+
+  async function initBackend() {
+    if (INIT_PROMISE) return INIT_PROMISE;
+    INIT_PROMISE = (async () => {
+      try {
+        const res = await fetch("api.php?action=ping", { cache: "no-store" });
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (res.ok && ct.includes("application/json")) {
+          const d = await res.json();
+          if (d && d.ok) {
+            ENGINE_MODE = "php";
+            return ENGINE_MODE;
+          }
+        }
+      } catch (_) {}
+      ENGINE_MODE = "static";
+      await loadLocalDb();
+      return ENGINE_MODE;
+    })();
+    return INIT_PROMISE;
+  }
+
+  async function callApi(action, payload, token) {
+    await initBackend();
+    if (ENGINE_MODE === "php") {
+      try {
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers["X-GY-Token"] = token;
+        let url = `api.php?action=${encodeURIComponent(action)}`;
+        if (action === "webhook_vietqr" && payload && payload._webhookKey) {
+          url += `&key=${encodeURIComponent(payload._webhookKey)}`;
+        }
+        const res = await fetch(url, {
+          method: action === "public_config" ? "GET" : "POST",
+          headers,
+          body: action === "public_config" ? undefined : JSON.stringify(payload || {})
+        });
+        const data = await res.json();
+        return data;
+      } catch (err) {
+        return { ok: false, error: "Lỗi kết nối máy chủ API: " + (err.message || "Network error") };
+      }
+    }
+    return handleStaticCall(action, payload || {}, token || "");
+  }
+
+  function mergeCatalog(baseProducts, overrides, deletedIds, includeHidden) {
+    const delSet = new Set(deletedIds || []);
+    const ovMap = overrides || {};
+    const seen = new Set();
+    const out = [];
+
+    // Custom new products first
+    Object.keys(ovMap).forEach((pid) => {
+      if (delSet.has(pid)) return;
+      const existsInBase = (baseProducts || []).some((bp) => bp.id === pid);
+      if (!existsInBase) {
+        const customProd = Object.assign({
+          category: "thoinhoi",
+          categoryName: "Mẫu mới",
+          tag: "Mẫu Mới",
+          sold: 1,
+          dimM: "2.5m x 3.0m",
+          dimFt: "8.2ft x 9.8ft",
+          priceB2C: 49000,
+          priceB2B: 99000,
+          formats: ["canva", "psd"],
+          image: "assets/images/img_1792337805_188.jpg",
+          description: "",
+          layers: []
+        }, ovMap[pid], { _isCustom: true });
+        if (includeHidden || !customProd.hidden) out.push(customProd);
+        seen.add(pid);
+      }
+    });
+
+    (baseProducts || []).forEach((bp) => {
+      if (delSet.has(bp.id)) return;
+      const merged = ovMap[bp.id] ? Object.assign({}, bp, ovMap[bp.id], { _isEdited: true }) : Object.assign({}, bp);
+      if (includeHidden || !merged.hidden) out.push(merged);
+      seen.add(bp.id);
+    });
+
+    return out;
+  }
+
+  function buildVietQrUrl(bank, amount, memo) {
+    const b = bank || (window.GY_CONFIG && window.GY_CONFIG.bank) || {};
+    const code = encodeURIComponent(b.code || "MB");
+    const acc = encodeURIComponent(b.accountNo || "0336676216");
+    const amt = Math.max(0, Math.round(Number(amount) || 0));
+    const info = encodeURIComponent(String(memo || "").trim());
+    const name = encodeURIComponent(String(b.accountName || "").trim());
+    return `https://img.vietqr.io/image/${code}-${acc}-compact2.png?amount=${amt}&addInfo=${info}&accountName=${name}`;
+  }
+
+  window.GY_BACKEND = {
+    init: initBackend,
+    call: callApi,
+    getMode: () => ENGINE_MODE,
+    mergeCatalog,
+    buildVietQrUrl,
+    randHex,
+    SHARED_DB_KEY
+  };
+})();

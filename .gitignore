@@ -1,0 +1,8 @@
+# Runtime database & internal workspace skills
+data/store.php
+data/store.json
+.agents/
+
+# Legacy unreferenced raw PNGs (replaced by WebP equivalents)
+assets/images/img_1792412020_279.png
+assets/images/img_1792412115_289.png
