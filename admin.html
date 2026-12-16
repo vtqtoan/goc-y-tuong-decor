@@ -1132,8 +1132,8 @@
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--adm-muted);">
-          <span id="loginEngineLabel">Đang kiểm tra kết nối</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--adm-muted);">
+          <span id="loginLiveClock" class="mono"></span>
           <a href="index.html" style="color:var(--adm-ink-2);font-weight:500;">Về trang bán hàng</a>
         </div>
       </div>
@@ -1199,6 +1199,7 @@
             <span class="page-period" id="paneSubtitle">Tổng hợp dòng tiền &amp; kho bản vẽ</span>
           </div>
           <div class="topbar-actions">
+            <span class="mono" id="admLiveClock" style="font-size:12px;color:var(--adm-muted);margin-right:4px;"></span>
             <button type="button" class="ctrl-btn sm" onclick="refreshDashboard()" id="admRefreshBtn"></button>
             <button type="button" class="ctrl-btn sm icon-only" onclick="toggleAdminTheme()" id="admThemeBtn" aria-label="Đổi chế độ sáng tối"></button>
           </div>

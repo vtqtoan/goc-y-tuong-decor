@@ -6,9 +6,112 @@
    ========================================================================== */
 
 (function () {
-  const SHARED_DB_KEY = "gy_v21_shared_db";
+  const SHARED_DB_KEY = "gy_v22_shared_db";
+  const LEGACY_DB_KEY = "gy_v21_shared_db";
+  const VN_TZ_OFFSET_MS = 7 * 3600 * 1000; // Asia/Ho_Chi_Minh (UTC+7, no DST)
   let ENGINE_MODE = "probing"; // "php" | "static"
   let INIT_PROMISE = null;
+  let CLOCK_OFFSET_MS = 0;
+  let CLOCK_SYNCED = false;
+
+  const WEEKDAYS_VI = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function nowMs() {
+    return Date.now() + CLOCK_OFFSET_MS;
+  }
+
+  function toEpochMs(input) {
+    if (typeof input === "number" && isFinite(input)) return input;
+    if (input instanceof Date) return input.getTime();
+    if (typeof input === "string" && input.trim()) {
+      const parsed = Date.parse(input);
+      if (!isNaN(parsed)) return parsed;
+    }
+    return nowMs();
+  }
+
+  function vnParts(msOrIso) {
+    const ms = toEpochMs(msOrIso);
+    const d = new Date(ms + VN_TZ_OFFSET_MS);
+    return {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      weekday: d.getUTCDay(),
+      hour: d.getUTCHours(),
+      minute: d.getUTCMinutes(),
+      second: d.getUTCSeconds()
+    };
+  }
+
+  function formatVnDateTime(msOrIso, withSeconds = true) {
+    const p = vnParts(msOrIso);
+    const dStr = `${pad2(p.day)}/${pad2(p.month)}/${p.year}`;
+    const tStr = withSeconds
+      ? `${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)}`
+      : `${pad2(p.hour)}:${pad2(p.minute)}`;
+    return `${dStr} • ${tStr}`;
+  }
+
+  function formatVnDate(msOrIso) {
+    const p = vnParts(msOrIso);
+    return `${pad2(p.day)}/${pad2(p.month)}/${p.year}`;
+  }
+
+  function formatVnDayMonth(msOrIso) {
+    const p = vnParts(msOrIso);
+    return `${pad2(p.day)}/${pad2(p.month)}`;
+  }
+
+  function formatVnLiveClock(lang = "vi") {
+    const p = vnParts(nowMs());
+    const wd = lang === "en" ? WEEKDAYS_EN[p.weekday] : WEEKDAYS_VI[p.weekday];
+    return `${wd}, ${pad2(p.day)}/${pad2(p.month)}/${p.year} • ${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)} GMT+7`;
+  }
+
+  function isSupportOnlineNow() {
+    const p = vnParts(nowMs());
+    const mins = p.hour * 60 + p.minute;
+    return mins >= 8 * 60 && mins <= 22 * 60 + 30;
+  }
+
+  function updateClockOffsetFromServer(serverMs) {
+    if (typeof serverMs === "number" && isFinite(serverMs) && serverMs > 1700000000000) {
+      CLOCK_OFFSET_MS = serverMs - Date.now();
+      CLOCK_SYNCED = true;
+    }
+  }
+
+  function updateClockOffsetFromHeader(res) {
+    if (!res || !res.headers) return;
+    const hdr = res.headers.get("date");
+    if (hdr) {
+      const parsed = Date.parse(hdr);
+      if (!isNaN(parsed)) {
+        updateClockOffsetFromServer(parsed);
+      }
+    }
+  }
+
+  function hydrateReviewsDates(reviews) {
+    const baseNow = nowMs();
+    return (reviews || []).map((r) => {
+      const copy = Object.assign({}, r);
+      if (typeof copy.daysAgo === "number") {
+        const ts = baseNow - copy.daysAgo * 86400 * 1000;
+        copy.createdAt = new Date(ts).toISOString();
+        copy.date = formatVnDate(ts);
+      } else if (copy.createdAt) {
+        copy.date = formatVnDate(copy.createdAt);
+      }
+      return copy;
+    });
+  }
 
   function randHex(len) {
     const arr = new Uint8Array(Math.ceil(len / 2));
@@ -59,11 +162,19 @@
 
   async function createDefaultLocalDb() {
     const cfg = window.GY_CONFIG || {};
+    const baseNow = nowMs();
+    const tOrd1 = baseNow - 18 * 60 * 1000;
+    const tOrd2 = baseNow - 5 * 3600 * 1000 - 14 * 60 * 1000;
+    const tOrd3 = baseNow - 27 * 3600 * 1000 - 32 * 60 * 1000;
+    const tTp1 = baseNow - 26 * 60 * 1000;
+    const tTp2 = baseNow - 19 * 3600 * 1000 - 10 * 60 * 1000;
+    const tCt1 = baseNow - 3 * 3600 * 1000 - 22 * 60 * 1000;
+
     return {
       meta: {
-        version: "2.1",
+        version: "2.2",
         secret: randHex(32),
-        createdAt: new Date().toISOString()
+        createdAt: new Date(baseNow).toISOString()
       },
       admin: {
         username: "admin",
@@ -101,8 +212,8 @@
       orders: [
         {
           orderCode: "QR-7D4E19",
-          date: "17/12/2026 01:42:10",
-          createdAt: new Date(Date.now() - 1800 * 1000).toISOString(),
+          date: formatVnDateTime(tOrd1),
+          createdAt: new Date(tOrd1).toISOString(),
           status: "pending",
           method: "VietQR Chuyển khoản",
           paymentChannel: "guest_qr",
@@ -122,8 +233,8 @@
         },
         {
           orderCode: "WL-5A9C04",
-          date: "16/12/2026 21:15:34",
-          createdAt: new Date(Date.now() - 16 * 3600 * 1000).toISOString(),
+          date: formatVnDateTime(tOrd2),
+          createdAt: new Date(tOrd2).toISOString(),
           status: "paid",
           method: "Ví thành viên B2B",
           paymentChannel: "wallet",
@@ -143,8 +254,8 @@
         },
         {
           orderCode: "QR-3B8F22",
-          date: "15/12/2026 14:28:05",
-          createdAt: new Date(Date.now() - 38 * 3600 * 1000).toISOString(),
+          date: formatVnDateTime(tOrd3),
+          createdAt: new Date(tOrd3).toISOString(),
           status: "paid",
           method: "VietQR Chuyển khoản",
           paymentChannel: "guest_qr",
@@ -167,8 +278,8 @@
         {
           topupCode: "TP-9C2F18",
           username: "studio_hoanganh",
-          date: "17/12/2026 01:35:40",
-          createdAt: new Date(Date.now() - 2400 * 1000).toISOString(),
+          date: formatVnDateTime(tTp1),
+          createdAt: new Date(tTp1).toISOString(),
           paid: 200000,
           bonusPercent: 10,
           credit: 220000,
@@ -179,8 +290,8 @@
         {
           topupCode: "TP-4E1A07",
           username: "xuongin_quanghuy",
-          date: "16/12/2026 19:50:12",
-          createdAt: new Date(Date.now() - 20 * 3600 * 1000).toISOString(),
+          date: formatVnDateTime(tTp2),
+          createdAt: new Date(tTp2).toISOString(),
           paid: 500000,
           bonusPercent: 15,
           credit: 575000,
@@ -196,7 +307,7 @@
           recoveryHash: await sha256Salted("2468"),
           balance: 363350,
           locked: false,
-          created_at: new Date(Date.now() - 5 * 86400 * 1000).toISOString()
+          created_at: new Date(baseNow - 5 * 86400 * 1000).toISOString()
         },
         studio_hoanganh: {
           username: "studio_hoanganh",
@@ -204,17 +315,18 @@
           recoveryHash: await sha256Salted("1357"),
           balance: 95000,
           locked: false,
-          created_at: new Date(Date.now() - 3 * 86400 * 1000).toISOString()
+          created_at: new Date(baseNow - 3 * 86400 * 1000).toISOString()
         }
       },
-      reviews: JSON.parse(JSON.stringify(window.GY_DEFAULT_REVIEWS || [])),
+      reviews: hydrateReviewsDates(window.GY_DEFAULT_REVIEWS || []),
       contacts: [
         {
           id: "ct-seed-1",
           name: "Anh Tuấn (Tiệm In Tuấn Phát)",
           phone: "0918452310",
           message: "Nhờ kỹ thuật kiểm tra giúp đường cắt bế Formex của bộ Combo Safari GY-CB-02 trên Corel X7",
-          date: "16/12/2026 22:14",
+          createdAt: new Date(tCt1).toISOString(),
+          date: formatVnDateTime(tCt1, false),
           status: "new"
         }
       ]
@@ -230,11 +342,29 @@
           if (!parsed.settings.payos) {
             parsed.settings.payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
           }
+          // Always normalize display dates from authoritative ISO createdAt in GMT+7
+          (parsed.orders || []).forEach((o) => { if (o.createdAt) o.date = formatVnDateTime(o.createdAt); });
+          (parsed.topups || []).forEach((t) => { if (t.createdAt) t.date = formatVnDateTime(t.createdAt); });
+          (parsed.contacts || []).forEach((c) => { if (c.createdAt) c.date = formatVnDateTime(c.createdAt, false); });
+          parsed.reviews = hydrateReviewsDates(parsed.reviews || []);
           return parsed;
         }
       }
     } catch (_) {}
     const fresh = await createDefaultLocalDb();
+    // Preserve custom settings/PayOS keys/productOverrides from v2.1 if present
+    try {
+      const oldRaw = localStorage.getItem(LEGACY_DB_KEY);
+      if (oldRaw) {
+        const oldDb = JSON.parse(oldRaw);
+        if (oldDb && oldDb.settings) {
+          fresh.settings = Object.assign({}, fresh.settings, oldDb.settings);
+          if (!fresh.settings.payos) fresh.settings.payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
+        }
+        if (oldDb && oldDb.productOverrides) fresh.productOverrides = oldDb.productOverrides;
+        if (oldDb && Array.isArray(oldDb.deletedProducts)) fresh.deletedProducts = oldDb.deletedProducts;
+      }
+    } catch (_) {}
     saveLocalDb(fresh);
     return fresh;
   }
@@ -246,7 +376,7 @@
   }
 
   async function issueLocalToken(sub, role, secret) {
-    const exp = Math.floor(Date.now() / 1000) + 86400 * 7;
+    const exp = Math.floor(nowMs() / 1000) + 86400 * 7;
     const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ sub, role, exp }))));
     const sig = await sha256Salted(payload + "." + secret);
     return payload + "." + sig;
@@ -261,7 +391,7 @@
     if (sig !== expected) return null;
     try {
       const claims = JSON.parse(decodeURIComponent(escape(atob(pStr))));
-      if (!claims || !claims.exp || claims.exp < Math.floor(Date.now() / 1000)) return null;
+      if (!claims || !claims.exp || claims.exp < Math.floor(nowMs() / 1000)) return null;
       return claims;
     } catch (_) {
       return null;
@@ -322,7 +452,8 @@
   async function handleStaticCall(action, input, token) {
     const db = await loadLocalDb();
     const secret = db.meta.secret;
-    const nowVi = () => new Date().toLocaleString("vi-VN");
+    const nowVi = () => formatVnDateTime(nowMs());
+    const nowIso = () => new Date(nowMs()).toISOString();
 
     switch (action) {
       case "ping":
@@ -368,7 +499,7 @@
           recoveryHash: await sha256Salted(pin),
           balance: 0,
           locked: false,
-          created_at: new Date().toISOString()
+          created_at: nowIso()
         };
         saveLocalDb(db);
         const tk = await issueLocalToken(username, "user", secret);
@@ -494,7 +625,7 @@
         let payosOrderInt = null;
         let payosData = null;
         if (status === "pending" && method === "guest_qr" && isPayosReady(db.settings)) {
-          payosOrderInt = Number(String(Date.now()).slice(-5) + String(Math.floor(1000 + Math.random() * 9000)));
+          payosOrderInt = Number(String(nowMs()).slice(-5) + String(Math.floor(1000 + Math.random() * 9000)));
           const descClean = ("GYT " + payosOrderInt).slice(0, 25);
           const baseOrigin = (window.location && window.location.href) ? window.location.href.replace(/\/[^/]*$/, "") : "https://gocytuong.vn";
           const retUrl = `${baseOrigin}/index.html?payos=return&order=${encodeURIComponent(orderCode)}`;
@@ -515,7 +646,7 @@
                 description: descClean,
                 cancelUrl: canUrl,
                 returnUrl: retUrl,
-                expiredAt: Math.floor(Date.now() / 1000) + 1800,
+                expiredAt: Math.floor(nowMs() / 1000) + 1800,
                 signature
               })
             });
@@ -545,7 +676,7 @@
           payosOrderInt,
           payos: payosData,
           date: nowVi(),
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso(),
           status,
           method: methodLabel,
           paymentChannel: method,
@@ -578,7 +709,7 @@
         if (!o) return { ok: false, error: "Không tìm thấy mã đơn hàng này." };
         if (pin && o.status === "pending" && o.activationPin && o.activationPin.toUpperCase() === pin) {
           o.status = "paid";
-          o.approvedAt = new Date().toISOString();
+          o.approvedAt = nowIso();
           o.approvedBy = "activation_pin";
           saveLocalDb(db);
         }
@@ -616,7 +747,7 @@
           topupCode,
           username,
           date: nowVi(),
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso(),
           paid,
           bonusPercent,
           credit,
@@ -640,7 +771,7 @@
             const cf = String(o.orderCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
             if (cf && contentFlat.includes(cf) && amount >= Number(o.totalPaid)) {
               o.status = "paid";
-              o.approvedAt = new Date().toISOString();
+              o.approvedAt = nowIso();
               o.approvedBy = "webhook_vietqr";
               matchedOrders.push(o.orderCode);
             }
@@ -650,7 +781,7 @@
             const cf = String(tp.topupCode).toUpperCase().replace(/[^A-Z0-9]/g, "");
             if (cf && contentFlat.includes(cf) && amount >= Number(tp.paid)) {
               tp.status = "approved";
-              tp.approvedAt = new Date().toISOString();
+              tp.approvedAt = nowIso();
               tp.approvedBy = "webhook_vietqr";
               if (db.users[tp.username]) {
                 db.users[tp.username].balance = (Number(db.users[tp.username].balance) || 0) + Number(tp.credit);
@@ -681,7 +812,7 @@
           db.orders.forEach((o) => {
             if (o.status === "pending" && Number(o.payosOrderInt) === orderInt && amount >= Number(o.totalPaid)) {
               o.status = "paid";
-              o.approvedAt = new Date().toISOString();
+              o.approvedAt = nowIso();
               o.approvedBy = "webhook_payos";
               matchedOrder = o.orderCode;
             }
@@ -689,7 +820,7 @@
           db.topups.forEach((tp) => {
             if (tp.status === "pending" && Number(tp.payosOrderInt) === orderInt && amount >= Number(tp.paid)) {
               tp.status = "approved";
-              tp.approvedAt = new Date().toISOString();
+              tp.approvedAt = nowIso();
               tp.approvedBy = "webhook_payos";
               if (db.users[tp.username]) {
                 db.users[tp.username].balance = (Number(db.users[tp.username].balance) || 0) + Number(tp.credit);
@@ -707,11 +838,12 @@
         const content = String(input.content || "").trim();
         if (!name || !content) return { ok: false, error: "Vui lòng điền tên và nội dung đánh giá." };
         const rv = {
-          id: "rv-" + Date.now(),
+          id: "rv-" + nowMs(),
           name,
           role: String(input.role || "").trim() || "Khách hàng • TP. Hồ Chí Minh",
           stars: Math.max(1, Math.min(5, Number(input.stars) || 5)),
-          date: new Date().toLocaleDateString("vi-VN"),
+          createdAt: nowIso(),
+          date: formatVnDate(nowMs()),
           content,
           hidden: false
         };
@@ -726,11 +858,12 @@
         const message = String(input.message || "").trim();
         if (!name || !phone || !message) return { ok: false, error: "Vui lòng điền đủ họ tên, SĐT và nội dung." };
         const ct = {
-          id: "ct-" + Date.now(),
+          id: "ct-" + nowMs(),
           name,
           phone,
           message,
-          date: nowVi(),
+          createdAt: nowIso(),
+          date: formatVnDateTime(nowMs(), false),
           status: "new"
         };
         db.contacts.unshift(ct);
@@ -978,15 +1111,23 @@
     INIT_PROMISE = (async () => {
       try {
         const res = await fetch("api.php?action=ping", { cache: "no-store" });
+        updateClockOffsetFromHeader(res);
         const ct = (res.headers.get("content-type") || "").toLowerCase();
         if (res.ok && ct.includes("application/json")) {
           const d = await res.json();
           if (d && d.ok) {
+            if (d.serverTimeMs) updateClockOffsetFromServer(Number(d.serverTimeMs));
             ENGINE_MODE = "php";
             return ENGINE_MODE;
           }
         }
       } catch (_) {}
+      if (!CLOCK_SYNCED && typeof window !== "undefined" && window.location && /^https?:/i.test(window.location.href)) {
+        try {
+          const headRes = await fetch(window.location.href.split("#")[0], { method: "HEAD", cache: "no-store" });
+          updateClockOffsetFromHeader(headRes);
+        } catch (_) {}
+      }
       ENGINE_MODE = "static";
       await loadLocalDb();
       return ENGINE_MODE;
@@ -1009,7 +1150,9 @@
           headers,
           body: action === "public_config" ? undefined : JSON.stringify(payload || {})
         });
+        updateClockOffsetFromHeader(res);
         const data = await res.json();
+        if (data && data.serverTimeMs) updateClockOffsetFromServer(Number(data.serverTimeMs));
         return data;
       } catch (err) {
         return { ok: false, error: "Lỗi kết nối máy chủ API: " + (err.message || "Network error") };
@@ -1067,6 +1210,17 @@
     const name = encodeURIComponent(String(b.accountName || "").trim());
     return `https://img.vietqr.io/image/${code}-${acc}-compact2.png?amount=${amt}&addInfo=${info}&accountName=${name}`;
   }
+
+  window.GY_TIME = {
+    nowMs,
+    vnParts,
+    formatDateTime: formatVnDateTime,
+    formatDate: formatVnDate,
+    formatDayMonth: formatVnDayMonth,
+    formatLiveClock: formatVnLiveClock,
+    isSupportOnline: isSupportOnlineNow,
+    isClockSynced: () => CLOCK_SYNCED
+  };
 
   window.GY_BACKEND = {
     init: initBackend,

@@ -10,6 +10,8 @@
  *  - Hỗ trợ duyệt đơn VietQR, nạp ví B2B, CRUD sản phẩm và Webhook tự động SePay / Casso
  */
 
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('X-Content-Type-Options: nosniff');
@@ -498,7 +500,13 @@ $action = isset($_GET['action']) ? clean_str($_GET['action'], 60) : 'ping';
 
 if ($action === 'ping') {
     ensure_data_dir();
-    respond_json(['ok' => true, 'engine' => 'php-flat-secure', 'version' => '2.1']);
+    respond_json([
+        'ok' => true,
+        'engine' => 'php-flat-secure',
+        'version' => '2.2',
+        'timezone' => 'Asia/Ho_Chi_Minh',
+        'serverTimeMs' => (int)round(microtime(true) * 1000)
+    ]);
 }
 
 $input = read_json_input();
@@ -525,6 +533,7 @@ switch ($action) {
             unset($publicSettings['webhookSecret'], $publicSettings['payos']);
             return [
                 'ok' => true,
+                'serverTimeMs' => (int)round(microtime(true) * 1000),
                 'settings' => $publicSettings,
                 'productOverrides' => $safeOverrides,
                 'deletedProducts' => $store['deletedProducts'],
@@ -821,7 +830,7 @@ switch ($action) {
                 'orderCode' => $orderCode,
                 'payosOrderInt' => $payosOrderInt,
                 'payos' => $payosData,
-                'date' => date('d/m/Y H:i:s'),
+                'date' => date('d/m/Y • H:i:s'),
                 'createdAt' => date('c'),
                 'status' => $status, // pending | paid | rejected
                 'method' => $methodLabel,
@@ -962,7 +971,7 @@ switch ($action) {
                 'payosOrderInt' => $payosOrderInt,
                 'payos' => $payosData,
                 'username' => $username,
-                'date' => date('d/m/Y H:i:s'),
+                'date' => date('d/m/Y • H:i:s'),
                 'createdAt' => date('c'),
                 'paid' => $paid,
                 'bonusPercent' => $bonusPercent,
@@ -1159,7 +1168,7 @@ switch ($action) {
                 'name' => $name,
                 'phone' => $phone,
                 'message' => $message,
-                'date' => date('d/m/Y H:i'),
+                'date' => date('d/m/Y • H:i'),
                 'status' => 'new'
             ];
             array_unshift($store['contacts'], $ct);

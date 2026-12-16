@@ -258,18 +258,18 @@
   // =========================================================================
   function buildCashflowChartSvg(orders, topups) {
     const days = [];
-    const now = new Date();
+    const baseNow = window.GY_TIME ? window.GY_TIME.nowMs() : Date.now();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const key = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-      days.push({ key, dateObj: d, actual: 0 });
+      const ts = baseNow - i * 86400 * 1000;
+      const key = window.GY_TIME ? window.GY_TIME.formatDayMonth(ts) : new Date(ts).toLocaleDateString("vi-VN").slice(0, 5);
+      days.push({ key, actual: 0 });
     }
 
     const addTx = (isoStr, amount) => {
       if (!isoStr || !amount) return;
-      const dt = new Date(isoStr);
-      if (isNaN(dt.getTime())) return;
-      const k = `${String(dt.getDate()).padStart(2, "0")}/${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      const parsed = Date.parse(isoStr);
+      if (isNaN(parsed)) return;
+      const k = window.GY_TIME ? window.GY_TIME.formatDayMonth(parsed) : "";
       const bucket = days.find((x) => x.key === k);
       if (bucket) bucket.actual += Number(amount) || 0;
     };
@@ -620,7 +620,7 @@
                     <tr>
                       <td>
                         <div class="mono" style="font-weight:500;">${esc(o.orderCode)}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--adm-muted);">${esc(o.date)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--adm-muted);">${esc(fmtRecordDateTime(o))}</div>
                       </td>
                       <td>
                         <div style="font-weight:500;">${esc(o.customerContact || o.username || "Khách lẻ")}</div>
@@ -772,7 +772,7 @@
                     <tr>
                       <td>
                         <div class="mono" style="font-weight:500;">${esc(t.topupCode)}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--adm-muted);">${esc(t.date)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--adm-muted);">${esc(fmtRecordDateTime(t))}</div>
                       </td>
                       <td style="font-weight:500;">${esc(t.username)}</td>
                       <td>
@@ -1639,7 +1639,7 @@
                       <a class="mono" href="https://zalo.me/${esc(c.phone)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--adm-accent);">${esc(c.phone)}</a>
                     </td>
                     <td style="max-width:360px;color:var(--adm-ink-2);">${esc(c.message)}</td>
-                    <td class="mono" style="font-size:12px;color:var(--adm-muted);">${esc(c.date)}</td>
+                    <td class="mono" style="font-size:12px;color:var(--adm-muted);">${esc(fmtRecordDateTime(c, false))}</td>
                     <td>
                       <span class="status-inline">
                         <span class="dot ${c.status === "resolved" ? "paid" : "pending"}"></span>
@@ -1686,7 +1686,7 @@
                   <tr>
                     <td>
                       <div style="font-weight:500;">${esc(r.name)}</div>
-                      <div style="font-size:12px;color:var(--adm-muted);">${esc(r.role)} • ${esc(r.date)}</div>
+                      <div style="font-size:12px;color:var(--adm-muted);">${esc(r.role)} • ${esc((r.createdAt && window.GY_TIME) ? window.GY_TIME.formatDate(r.createdAt) : (r.date || ""))}</div>
                     </td>
                     <td style="max-width:380px;color:var(--adm-ink-2);">${esc(r.content)}</td>
                     <td>
@@ -1740,9 +1740,12 @@
 
   window.exportFullBackupJson = function () {
     if (!DASH) return;
+    const exportTs = window.GY_TIME ? window.GY_TIME.nowMs() : Date.now();
+    const vp = window.GY_TIME ? window.GY_TIME.vnParts(exportTs) : { year: 2026, month: 1, day: 1 };
+    const dateSlug = `${vp.year}-${String(vp.month).padStart(2, "0")}-${String(vp.day).padStart(2, "0")}`;
     const payload = {
-      exportedAt: new Date().toISOString(),
-      version: "2.1",
+      exportedAt: new Date(exportTs).toISOString(),
+      version: "2.2",
       settings: DASH.settings,
       productOverrides: DASH.productOverrides,
       deletedProducts: DASH.deletedProducts,
@@ -1755,7 +1758,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `GocYTuong_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `GocYTuong_Backup_${dateSlug}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1834,15 +1837,32 @@
     `;
   }
 
+  function fmtRecordDateTime(rec, withSec = true) {
+    if (rec && rec.createdAt && window.GY_TIME) {
+      return window.GY_TIME.formatDateTime(rec.createdAt, withSec);
+    }
+    return (rec && rec.date) || "";
+  }
+
   // Initialization & Keyboard Shortcuts
+  function tickAdminClock() {
+    if (!window.GY_TIME) return;
+    const txt = window.GY_TIME.formatLiveClock("vi");
+    const topClk = document.getElementById("admLiveClock");
+    const logClk = document.getElementById("loginLiveClock");
+    if (topClk) topClk.textContent = txt;
+    if (logClk) logClk.textContent = txt;
+  }
+
   async function initAdmin() {
     applyAdminTheme();
+    tickAdminClock();
+    setInterval(tickAdminClock, 1000);
     const mode = await window.GY_BACKEND.init();
-    const engineText = mode === "php" ? "PHP store.php • Khóa 403" : "Local Sync • Trình duyệt";
+    tickAdminClock();
+    const engineText = mode === "php" ? "PHP store.php • GMT+7" : "Local Sync • GMT+7";
     const badge = document.getElementById("engineModeBadge");
-    const loginLbl = document.getElementById("loginEngineLabel");
     if (badge) badge.textContent = engineText;
-    if (loginLbl) loginLbl.textContent = engineText;
 
     if (ADM_STATE.token) {
       await refreshDashboard();

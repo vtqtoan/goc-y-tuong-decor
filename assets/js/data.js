@@ -632,7 +632,7 @@ window.GY_DEFAULT_REVIEWS = [
     name: "Chị Mai Phương",
     role: "Phụ huynh • TP. Hồ Chí Minh",
     stars: 5,
-    date: "08/12/2026",
+    daysAgo: 2,
     content: "Tải thử mẫu 0đ thấy in ra rất nét nên mua luôn gói 49k bản Canva cho tiệc thôi nôi bé. Quét VietQR xong nhận link ngay không phải chờ ai duyệt, đổi tên con trên điện thoại chỉ mất 3 phút."
   },
   {
@@ -640,7 +640,7 @@ window.GY_DEFAULT_REVIEWS = [
     name: "Xưởng In Quang Huy",
     role: "Đối tác B2B • TP. Hồ Chí Minh",
     stars: 5,
-    date: "05/12/2026",
+    daysAgo: 5,
     content: "Phiên bản mới tách rõ gói PSD/AI chuẩn CMYK 300 DPI nên anh em thợ in rất yên tâm. Mình nạp ví 500k được tặng thêm 15% rồi lấy luôn bộ Combo Sự kiện chạy khách dịp cuối năm."
   },
   {
@@ -648,7 +648,7 @@ window.GY_DEFAULT_REVIEWS = [
     name: "Hoàng Anh Event & Decor",
     role: "Studio Decor • TP. Hồ Chí Minh",
     stars: 4,
-    date: "01/12/2026",
+    daysAgo: 9,
     content: "Rất thích nút sao chép link từng mẫu để gửi Zalo cho khách chọn trực tiếp. Kho mẫu Safari và Boho đẹp, chỉ mong sắp tới web ra thêm nhiều mẫu chủ đề tiệc cưới ngoài trời."
   },
   {
@@ -656,7 +656,7 @@ window.GY_DEFAULT_REVIEWS = [
     name: "Thu Trang",
     role: "Khách hàng • Đà Nẵng",
     stars: 4,
-    date: "27/11/2026",
+    daysAgo: 14,
     content: "Phần hướng dẫn phân biệt bạt Hiflex gân mờ với Decal PP bồi Formex rất có ích cho người không chuyên. Mua một lần lưu sẵn trong mục Đã Mua nên đổi điện thoại vẫn tải lại được."
   }
 ];

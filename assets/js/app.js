@@ -1553,6 +1553,7 @@
     }
 
     body.innerHTML = lookupBar + orders.map((o) => {
+      const displayOrderDate = (o.createdAt && window.GY_TIME) ? window.GY_TIME.formatDateTime(o.createdAt) : o.date;
       const statusBadge = o.status === "paid"
         ? `<span class="badge badge-teal">✓ Đã thanh toán</span>`
         : (o.status === "rejected"
@@ -1564,7 +1565,7 @@
           <div class="summary-line" style="font-size:13px;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:8px;flex-wrap:wrap;">
             <div>
               <strong>Đơn #${esc(o.orderCode)}</strong> • <span class="price-num">${fmtMoney(o.totalPaid)}</span>
-              <div style="font-size:12px;color:var(--muted);">${esc(o.date)} • ${esc(o.method)}</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(displayOrderDate)} • ${esc(o.method)}</div>
             </div>
             ${statusBadge}
           </div>
@@ -1614,12 +1615,16 @@
       grid.innerHTML = `<div class="info-panel" style="grid-column:1/-1;text-align:center;color:var(--muted);">Chưa có đánh giá nào ở mức sao này.</div>`;
       return;
     }
-    grid.innerHTML = list.map((r) => `
+    grid.innerHTML = list.map((r) => {
+      const rvDate = r.date || (typeof r.daysAgo === "number" && window.GY_TIME
+        ? window.GY_TIME.formatDate(window.GY_TIME.nowMs() - r.daysAgo * 86400 * 1000)
+        : "");
+      return `
       <div class="review-card">
         <div class="review-top">
           <div>
             <div class="review-author">${esc(r.name)}</div>
-            <div class="review-meta">${esc(r.role)} • ${esc(r.date)}</div>
+            <div class="review-meta">${esc(r.role)} • ${esc(rvDate)}</div>
           </div>
           <div style="text-align:right;">
             <div class="stars-row">${starsHtml(r.stars)}</div>
@@ -1628,7 +1633,8 @@
         </div>
         <p style="margin:0;font-size:14px;color:var(--ink-2);">“${esc(r.content)}”</p>
       </div>
-    `).join("");
+    `;
+    }).join("");
   }
 
   window.handleReviewSubmit = async function (e) {
@@ -1666,6 +1672,25 @@
     }
   };
 
+  function tickStoreClock() {
+    if (!window.GY_TIME) return;
+    const clockEl = document.getElementById("liveStoreClock");
+    if (clockEl) {
+      clockEl.textContent = "• " + window.GY_TIME.formatLiveClock(PREFS.lang);
+    }
+    const supEl = document.getElementById("liveSupportBadge");
+    if (supEl) {
+      const online = window.GY_TIME.isSupportOnline();
+      supEl.innerHTML = online
+        ? `<span style="color:var(--teal);font-weight:700;">(● Đang trực tuyến)</span>`
+        : `<span style="color:var(--muted);">(Ngoài giờ trực Zalo — Giao tự động vẫn mở 24/7)</span>`;
+    }
+    const yrEl = document.getElementById("footerYear");
+    if (yrEl) {
+      yrEl.textContent = String(window.GY_TIME.vnParts(window.GY_TIME.nowMs()).year);
+    }
+  }
+
   // Initialization & Live Cross-Tab Storage Sync
   async function init() {
     applyTheme();
@@ -1675,9 +1700,12 @@
     document.getElementById("segB2B").classList.toggle("active", PREFS.priceMode === "b2b");
     updateHeaderCounters();
     applyI18n();
+    tickStoreClock();
+    setInterval(tickStoreClock, 1000);
     renderReviews();
 
     await window.GY_BACKEND.init();
+    tickStoreClock();
     await syncPublicState();
 
     const params = new URLSearchParams(window.location.search);
