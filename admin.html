@@ -493,6 +493,32 @@
       color: var(--adm-neg);
     }
 
+    .state-chip {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--adm-line);
+      background: var(--adm-raised);
+      color: var(--adm-ink-2);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .state-chip.is-done {
+      color: var(--adm-pos);
+      border-color: color-mix(in srgb, var(--adm-pos) 26%, var(--adm-line));
+      background: color-mix(in srgb, var(--adm-pos) 8%, var(--adm-card));
+    }
+
+    .state-chip.is-done .ico {
+      color: var(--adm-pos);
+    }
+
     .keycap {
       height: 22px;
       padding: 0 6px;
@@ -1240,8 +1266,8 @@
 
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="assets/js/data.js"></script>
-  <script src="assets/js/backend.js"></script>
-  <script src="assets/js/admin.js"></script>
+  <script src="assets/js/data.js?v=2.3"></script>
+  <script src="assets/js/backend.js?v=2.3"></script>
+  <script src="assets/js/admin.js?v=2.3"></script>
 </body>
 </html>

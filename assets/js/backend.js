@@ -618,7 +618,7 @@
           if (dup) {
             return { ok: true, order: formatOrderForClient(dup, db.productOverrides) };
           }
-          status = db.settings.paymentMode === "demo_auto" ? "paid" : "pending";
+          status = "pending";
           methodLabel = isPayosReady(db.settings) ? "PayOS VietQR Tự động" : "VietQR Chuyển khoản";
         }
 
@@ -740,9 +740,6 @@
         });
         const credit = paid + Math.round(paid * bonusPercent / 100);
         const topupCode = (input.topupCode && /^TP-[A-Z0-9]{5,10}$/.test(input.topupCode)) ? input.topupCode : ("TP-" + randHex(6));
-        const autoApprove = db.settings.paymentMode === "demo_auto";
-        if (autoApprove) db.users[username].balance = (Number(db.users[username].balance) || 0) + credit;
-
         const tp = {
           topupCode,
           username,
@@ -753,7 +750,7 @@
           credit,
           memo: "NAPVI " + topupCode,
           transferRef: String(input.transferRef || "").trim(),
-          status: autoApprove ? "approved" : "pending"
+          status: "pending"
         };
         db.topups.unshift(tp);
         saveLocalDb(db);
@@ -916,23 +913,33 @@
         const code = input.orderCode;
         const sub = input.subAction;
         if (sub === "delete") {
-          db.orders = db.orders.filter((o) => o.orderCode !== code);
-          saveLocalDb(db);
-          return { ok: true };
+          return { ok: false, error: "Đơn hàng thuộc sổ đối soát, không cho phép xóa" };
         }
         const o = db.orders.find((x) => x.orderCode === code);
         if (!o) return { ok: false, error: "Không tìm thấy đơn hàng." };
+        const isWallet = o.paymentChannel === "wallet" && o.username && db.users[o.username];
         if (sub === "approve") {
+          if (o.status !== "paid" && isWallet) {
+            if ((Number(db.users[o.username].balance) || 0) < (Number(o.totalPaid) || 0)) {
+              return { ok: false, error: "Số dư ví khách không đủ để duyệt lại đơn này" };
+            }
+            db.users[o.username].balance -= Number(o.totalPaid) || 0;
+          }
           o.status = "paid";
-          o.approvedAt = new Date().toISOString();
+          o.approvedAt = nowIso();
           o.approvedBy = claims.sub;
         } else if (sub === "reject") {
-          if (o.status === "paid" && o.paymentChannel === "wallet" && o.username && db.users[o.username]) {
+          if (o.status === "paid" && isWallet) {
             db.users[o.username].balance += Number(o.totalPaid) || 0;
           }
           o.status = "rejected";
         } else if (sub === "pending") {
+          if (o.status === "paid" && isWallet) {
+            db.users[o.username].balance += Number(o.totalPaid) || 0;
+          }
           o.status = "pending";
+          delete o.approvedAt;
+          delete o.approvedBy;
         }
         if (input.adminNote) o.adminNote = input.adminNote;
         saveLocalDb(db);
@@ -945,21 +952,25 @@
         const code = input.topupCode;
         const sub = input.subAction;
         if (sub === "delete") {
-          db.topups = db.topups.filter((t) => t.topupCode !== code);
-          saveLocalDb(db);
-          return { ok: true };
+          return { ok: false, error: "Lệnh nạp ví thuộc sổ đối soát, không cho phép xóa" };
         }
         const tp = db.topups.find((x) => x.topupCode === code);
         if (!tp) return { ok: false, error: "Không tìm thấy lệnh nạp ví." };
         if (sub === "approve" && tp.status !== "approved") {
           tp.status = "approved";
-          tp.approvedAt = new Date().toISOString();
+          tp.approvedAt = nowIso();
           if (db.users[tp.username]) db.users[tp.username].balance = (Number(db.users[tp.username].balance) || 0) + Number(tp.credit);
         } else if (sub === "reject" && tp.status !== "rejected") {
           if (tp.status === "approved" && db.users[tp.username]) {
             db.users[tp.username].balance = Math.max(0, (Number(db.users[tp.username].balance) || 0) - Number(tp.credit));
           }
           tp.status = "rejected";
+        } else if (sub === "pending" && tp.status !== "pending") {
+          if (tp.status === "approved" && db.users[tp.username]) {
+            db.users[tp.username].balance = Math.max(0, (Number(db.users[tp.username].balance) || 0) - Number(tp.credit));
+          }
+          tp.status = "pending";
+          delete tp.approvedAt;
         }
         saveLocalDb(db);
         return { ok: true, topup: tp };
@@ -1011,7 +1022,7 @@
       case "admin_save_settings": {
         const claims = await verifyLocalToken(token, secret);
         if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
-        if (input.paymentMode) db.settings.paymentMode = input.paymentMode;
+        db.settings.paymentMode = "manual_review";
         if (input.webhookSecret) db.settings.webhookSecret = input.webhookSecret;
         if (input.payos && typeof input.payos === "object") {
           const prev = db.settings.payos || {};

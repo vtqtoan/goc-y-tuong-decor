@@ -64,7 +64,7 @@ function default_store_data() {
             'updated_at' => date('c')
         ],
         'settings' => [
-            'paymentMode' => 'manual_review', // manual_review | demo_auto
+            'paymentMode' => 'manual_review',
             'webhookSecret' => 'gyt_wh_' . substr(random_hex(8), 0, 12),
             'payos' => [
                 'enabled' => false,
@@ -807,7 +807,7 @@ switch ($action) {
                     }
                 }
 
-                $status = ($store['settings']['paymentMode'] === 'demo_auto') ? 'paid' : 'pending';
+                $status = 'pending';
                 $methodLabel = payos_is_ready($store['settings']) ? 'PayOS VietQR Tự động' : 'VietQR Chuyển khoản';
             }
 
@@ -947,12 +947,7 @@ switch ($action) {
                 ? $input['topupCode']
                 : ('TP-' . $suffix);
 
-            $autoApprove = ($store['settings']['paymentMode'] === 'demo_auto');
-            $status = $autoApprove ? 'approved' : 'pending';
-            if ($autoApprove) {
-                $store['users'][$username]['balance'] = (int)$store['users'][$username]['balance'] + $credit;
-            }
-
+            $status = 'pending';
             $payosData = null;
             $payosOrderInt = null;
             if ($status === 'pending' && payos_is_ready($store['settings'])) {
@@ -1256,26 +1251,33 @@ switch ($action) {
             $note = clean_str(isset($input['adminNote']) ? $input['adminNote'] : '', 200);
 
             if ($sub === 'delete') {
-                $store['orders'] = array_values(array_filter($store['orders'], function ($o) use ($orderCode) {
-                    return $o['orderCode'] !== $orderCode;
-                }));
-                return ['ok' => true];
+                return ['_code' => 403, 'ok' => false, 'error' => 'Đơn hàng thuộc sổ đối soát, không cho phép xóa'];
             }
 
             foreach ($store['orders'] as &$o) {
                 if ($o['orderCode'] === $orderCode) {
+                    $isWallet = (isset($o['paymentChannel']) && $o['paymentChannel'] === 'wallet' && !empty($o['username']) && isset($store['users'][$o['username']]));
                     if ($sub === 'approve') {
+                        if ($o['status'] !== 'paid' && $isWallet) {
+                            if ((int)$store['users'][$o['username']]['balance'] < (int)$o['totalPaid']) {
+                                return ['_code' => 400, 'ok' => false, 'error' => 'Số dư ví khách không đủ để duyệt lại đơn này'];
+                            }
+                            $store['users'][$o['username']]['balance'] -= (int)$o['totalPaid'];
+                        }
                         $o['status'] = 'paid';
                         $o['approvedAt'] = date('c');
                         $o['approvedBy'] = $claims['sub'];
                     } elseif ($sub === 'reject') {
-                        // Refund wallet if wallet order is rejected
-                        if ($o['status'] === 'paid' && $o['paymentChannel'] === 'wallet' && !empty($o['username']) && isset($store['users'][$o['username']])) {
+                        if ($o['status'] === 'paid' && $isWallet) {
                             $store['users'][$o['username']]['balance'] += (int)$o['totalPaid'];
                         }
                         $o['status'] = 'rejected';
                     } elseif ($sub === 'pending') {
+                        if ($o['status'] === 'paid' && $isWallet) {
+                            $store['users'][$o['username']]['balance'] += (int)$o['totalPaid'];
+                        }
                         $o['status'] = 'pending';
+                        unset($o['approvedAt'], $o['approvedBy']);
                     }
                     if ($note !== '') $o['adminNote'] = $note;
                     return ['ok' => true, 'order' => $o];
@@ -1299,10 +1301,7 @@ switch ($action) {
             $sub = clean_str(isset($input['subAction']) ? $input['subAction'] : '', 20);
 
             if ($sub === 'delete') {
-                $store['topups'] = array_values(array_filter($store['topups'], function ($tp) use ($topupCode) {
-                    return $tp['topupCode'] !== $topupCode;
-                }));
-                return ['ok' => true];
+                return ['_code' => 403, 'ok' => false, 'error' => 'Lệnh nạp ví thuộc sổ đối soát, không cho phép xóa'];
             }
 
             foreach ($store['topups'] as &$tp) {
@@ -1319,6 +1318,12 @@ switch ($action) {
                             $store['users'][$tp['username']]['balance'] = max(0, (int)$store['users'][$tp['username']]['balance'] - (int)$tp['credit']);
                         }
                         $tp['status'] = 'rejected';
+                    } elseif ($sub === 'pending' && $tp['status'] !== 'pending') {
+                        if ($tp['status'] === 'approved' && isset($store['users'][$tp['username']])) {
+                            $store['users'][$tp['username']]['balance'] = max(0, (int)$store['users'][$tp['username']]['balance'] - (int)$tp['credit']);
+                        }
+                        $tp['status'] = 'pending';
+                        unset($tp['approvedAt'], $tp['approvedBy']);
                     }
                     return ['ok' => true, 'topup' => $tp];
                 }
@@ -1412,9 +1417,7 @@ switch ($action) {
             if (!$claims || $claims['role'] !== 'admin') {
                 return ['_code' => 401, 'ok' => false, 'error' => 'Unauthorized'];
             }
-            if (isset($input['paymentMode']) && in_array($input['paymentMode'], ['manual_review', 'demo_auto'], true)) {
-                $store['settings']['paymentMode'] = $input['paymentMode'];
-            }
+            $store['settings']['paymentMode'] = 'manual_review';
             if (!empty($input['webhookSecret'])) {
                 $store['settings']['webhookSecret'] = clean_str($input['webhookSecret'], 64);
             }

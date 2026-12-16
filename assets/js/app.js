@@ -817,7 +817,6 @@
     const dynamicQrUrl = window.GY_BACKEND.buildVietQrUrl(bank, finalTotal, memo);
     const fallbackQr = bank.qrImage || "assets/images/qr_mb_0336676216.png";
     const user = PREFS.currentUserProfile;
-    const isDemoAuto = RUNTIME_SETTINGS.paymentMode === "demo_auto";
     const isPayosLive = !!RUNTIME_SETTINGS.payosEnabled;
 
     const methodHtml = CHECKOUT_METHOD === "guest_qr" ? (isPayosLive ? `
@@ -876,7 +875,7 @@
           <input id="guestTransferRef" type="text" placeholder="Ví dụ: FT26351... hoặc Nguyễn Văn A" style="padding:8px 10px;font-size:13px;" />
         </div>
         <button type="button" class="btn btn-teal btn-block" id="btnSubmitQrOrder" onclick="submitGuestVietQrOrder()">
-          ${isDemoAuto ? "✓ Xác nhận đã chuyển khoản &amp; Mở khóa file ngay" : "✓ Tôi đã chuyển khoản VietQR — Gửi đối soát đơn"}
+          ✓ Tôi đã chuyển khoản VietQR — Gửi đối soát đơn
         </button>
       </div>
     `) : (user ? `
@@ -1427,7 +1426,7 @@
         </div>
         <input id="topupTransferRef" type="text" placeholder="Mã giao dịch ngân hàng (tùy chọn)" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;" />
         <button type="button" class="btn btn-teal btn-block" id="btnSubmitTopup" onclick="submitTopupRequest(${Number(tier.amount)})">
-          ${isDemoAuto ? `✓ Xác nhận nạp ví ngay (+${fmtMoney(totalCredit)})` : `✓ Đã chuyển khoản — Gửi yêu cầu cộng ví (+${fmtMoney(totalCredit)})`}
+          ✓ Đã chuyển khoản — Gửi yêu cầu cộng ví (+${fmtMoney(totalCredit)})
         </button>
       </div>
       ${recentTopups.length ? `

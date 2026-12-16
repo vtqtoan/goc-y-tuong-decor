@@ -13,8 +13,8 @@ Hệ thống v2.1 hỗ trợ **Dual-Engine** (tự động nhận diện Hosting
 
 ### Các chức năng trên trang Admin:
 1. **📊 Tổng quan:** Thống kê thực thu ngân hàng, doanh thu đơn VietQR lẻ, tiền nạp ví B2B và hàng đợi duyệt nhanh 1 chạm.
-2. **🧾 Đơn hàng:** Duyệt / từ chối đơn chuyển khoản VietQR, sao chép **Mã PIN kích hoạt 6 ký tự** gửi Zalo cho khách mở khóa tức thì, mở chat Zalo khách hàng 1 chạm.
-3. **💳 Nạp ví & User:** Duyệt cộng số dư Ví B2B (+10% / +15% / +20%), cộng/trừ ví thủ công, cấp lại mật khẩu cho thành viên quên PIN, khóa/mở khóa tài khoản.
+2. **🧾 Đơn đặt mẫu:** Đối soát đơn chuyển khoản VietQR (bấm `Duyệt` chuyển sang trạng thái `Đã duyệt` kèm nút `Hoàn tác`, khóa xóa đơn hàng để bảo toàn sổ kế toán), sao chép **Mã PIN kích hoạt 6 ký tự** gửi Zalo cho khách mở khóa tức thì, mở chat Zalo khách hàng 1 chạm.
+3. **💳 Ví B2B & thành viên:** Duyệt cộng số dư Ví B2B (+10% / +15% / +20%) kèm nút `Hoàn tác`, cộng/trừ ví thủ công, cấp lại mật khẩu cho thành viên quên PIN, khóa/mở khóa tài khoản.
 4. **🖼 Kho mẫu & Link tải:** Thêm mẫu mới, sửa giá B2C/B2B, tải ảnh đại diện (tự động nén WebP), gắn **Link Canva Template** và **Link Google Drive PSD/AI/CDR + Bộ Font** (chỉ mở khóa khi đơn ở trạng thái `paid`).
 5. **🏦 PayOS, VietQR & ưu đãi:**
    - **Gắn sẵn bộ 3 khóa PayOS (`Client ID`, `API Key`, `Checksum Key`)**: Lấy tại https://my.payos.vn → Kênh thanh toán → dán 3 khóa vào ô cấu hình trong `admin.html` → tích chọn **Kích hoạt cổng PayOS** → bấm **Lưu khóa PayOS** và **Kiểm tra chữ ký & kết nối**.

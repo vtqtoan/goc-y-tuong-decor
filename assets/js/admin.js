@@ -385,7 +385,6 @@
     const bank = (DASH.settings && DASH.settings.bank) || {};
     const po = (DASH.settings && DASH.settings.payos) || {};
     const isPayosActive = !!(po.enabled && po.clientId && po.apiKey && po.checksumKey);
-    const isDemoMode = DASH.settings && DASH.settings.paymentMode === "demo_auto";
     const chartData = buildCashflowChartSvg(orders, topups);
 
     document.getElementById("pane-overview").innerHTML = `
@@ -432,8 +431,8 @@
             <div class="ticket-top">
               <span class="ticket-bank">${esc(bank.code || "MB")} • Tài khoản nhận VietQR</span>
               <span class="status-inline" style="font-size:12px;">
-                <span class="dot ${isPayosActive ? "paid" : (isDemoMode ? "pending" : "paid")}"></span>
-                <span>${isPayosActive ? "PayOS tự động" : (isDemoMode ? "Tự động Demo" : "Đối soát chuẩn")}</span>
+                <span class="dot paid"></span>
+                <span>${isPayosActive ? "PayOS tự động" : "Đối soát chuẩn"}</span>
               </span>
             </div>
             <div class="ticket-acc">${esc(fmtAccountSpaced(bank.accountNo || "0336676216"))}</div>
@@ -563,10 +562,35 @@
     const msgMap = {
       approve: `Đã duyệt đơn ${orderCode} và mở khóa tệp tải về`,
       reject: `Đã từ chối đơn ${orderCode}`,
-      delete: `Đã xóa đơn ${orderCode}`
+      pending: `Đã hoàn tác đơn ${orderCode} về trạng thái chờ đối soát`
     };
     toast(msgMap[subAction] || "Đã cập nhật đơn hàng");
   };
+
+  function renderOrderRowActions(o) {
+    if (o.status === "paid") {
+      return `
+        <div class="row-actions">
+          <span class="state-chip is-done">${icon("check")}<span>Đã duyệt</span></span>
+          <button type="button" class="ctrl-btn sm" onclick="adminOrderAct('${esc(o.orderCode)}','pending')">Hoàn tác</button>
+        </div>
+      `;
+    }
+    if (o.status === "rejected") {
+      return `
+        <div class="row-actions">
+          <span class="state-chip">Đã từ chối</span>
+          <button type="button" class="ctrl-btn sm" onclick="adminOrderAct('${esc(o.orderCode)}','pending')">Hoàn tác</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="row-actions">
+        <button type="button" class="ctrl-btn sm accent" onclick="adminOrderAct('${esc(o.orderCode)}','approve')">Duyệt</button>
+        <button type="button" class="ctrl-btn sm" onclick="adminOrderAct('${esc(o.orderCode)}','reject')">Từ chối</button>
+      </div>
+    `;
+  }
 
   function renderOrdersPane() {
     const all = DASH.orders || [];
@@ -637,15 +661,11 @@
                         <span class="status-inline"><span class="dot ${esc(o.status)}"></span>${stLabel}</span>
                       </td>
                       <td class="align-right">
-                        <div class="mono" style="font-weight:500;">${fmtMoney(o.totalPaid)}</div>
-                        ${o.coupon ? `<div class="mono" style="font-size:11.5px;color:var(--adm-muted);">${esc(o.coupon)} -${fmtMoney(o.discount)}</div>` : ""}
+                        <div class="mono num" style="font-weight:500;">${fmtMoney(o.totalPaid)}</div>
+                        ${o.coupon ? `<div class="mono num" style="font-size:11.5px;color:var(--adm-muted);">${esc(o.coupon)} -${fmtMoney(o.discount)}</div>` : ""}
                       </td>
                       <td class="align-right">
-                        <div class="row-actions">
-                          ${o.status !== "paid" ? `<button type="button" class="ctrl-btn sm accent" onclick="adminOrderAct('${esc(o.orderCode)}','approve')">Duyệt</button>` : ""}
-                          ${o.status !== "rejected" ? `<button type="button" class="ctrl-btn sm" onclick="adminOrderAct('${esc(o.orderCode)}','reject')">Từ chối</button>` : ""}
-                          <button type="button" class="ctrl-btn sm ghost danger-text" onclick="adminOrderAct('${esc(o.orderCode)}','delete')">Xóa</button>
-                        </div>
+                        ${renderOrderRowActions(o)}
                       </td>
                     </tr>
                   `;
@@ -668,8 +688,38 @@
       return;
     }
     await refreshDashboard();
-    toast(subAction === "approve" ? `Đã duyệt và cộng ví cho lệnh ${topupCode}` : `Đã cập nhật lệnh nạp ${topupCode}`);
+    const msgMap = {
+      approve: `Đã duyệt và cộng ví cho lệnh ${topupCode}`,
+      reject: `Đã từ chối lệnh nạp ${topupCode}`,
+      pending: `Đã hoàn tác lệnh nạp ${topupCode} về chờ đối soát`
+    };
+    toast(msgMap[subAction] || `Đã cập nhật lệnh nạp ${topupCode}`);
   };
+
+  function renderTopupRowActions(t) {
+    if (t.status === "approved") {
+      return `
+        <div class="row-actions">
+          <span class="state-chip is-done">${icon("check")}<span>Đã duyệt</span></span>
+          <button type="button" class="ctrl-btn sm" onclick="adminTopupAct('${esc(t.topupCode)}','pending')">Hoàn tác</button>
+        </div>
+      `;
+    }
+    if (t.status === "rejected") {
+      return `
+        <div class="row-actions">
+          <span class="state-chip">Đã từ chối</span>
+          <button type="button" class="ctrl-btn sm" onclick="adminTopupAct('${esc(t.topupCode)}','pending')">Hoàn tác</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="row-actions">
+        <button type="button" class="ctrl-btn sm accent" onclick="adminTopupAct('${esc(t.topupCode)}','approve')">Duyệt cộng</button>
+        <button type="button" class="ctrl-btn sm" onclick="adminTopupAct('${esc(t.topupCode)}','reject')">Từ chối</button>
+      </div>
+    `;
+  }
 
   window.openUserManageModal = function (username) {
     const u = (DASH.users || []).find((x) => x.username === username);
@@ -783,11 +833,7 @@
                       <td class="align-right mono">${fmtMoney(t.paid)}</td>
                       <td class="align-right mono" style="font-weight:500;color:var(--adm-pos);">+${fmtMoney(t.credit)}</td>
                       <td class="align-right">
-                        <div class="row-actions">
-                          ${t.status !== "approved" ? `<button type="button" class="ctrl-btn sm accent" onclick="adminTopupAct('${esc(t.topupCode)}','approve')">Duyệt cộng</button>` : ""}
-                          ${t.status !== "rejected" ? `<button type="button" class="ctrl-btn sm" onclick="adminTopupAct('${esc(t.topupCode)}','reject')">Từ chối</button>` : ""}
-                          <button type="button" class="ctrl-btn sm ghost danger-text" onclick="adminTopupAct('${esc(t.topupCode)}','delete')">Xóa</button>
-                        </div>
+                        ${renderTopupRowActions(t)}
                       </td>
                     </tr>
                   `;
@@ -1273,7 +1319,6 @@
 
   window.savePaymentAndBankSettings = async function (e) {
     e.preventDefault();
-    const paymentMode = document.getElementById("stPaymentMode").value;
     const webhookSecret = document.getElementById("stWebhookSecret").value.trim();
     const bank = {
       code: document.getElementById("stBankCode").value.trim().toUpperCase(),
@@ -1282,33 +1327,12 @@
       accountName: document.getElementById("stBankAccName").value.trim().toUpperCase(),
       qrImage: (DASH.settings.bank && DASH.settings.bank.qrImage) || "assets/images/qr_mb_0336676216.png"
     };
-    const res = await window.GY_BACKEND.call("admin_save_settings", { paymentMode, webhookSecret, bank }, ADM_STATE.token);
+    const res = await window.GY_BACKEND.call("admin_save_settings", { paymentMode: "manual_review", webhookSecret, bank }, ADM_STATE.token);
     if (res && res.ok) {
       await refreshDashboard();
-      toast("Đã lưu cấu hình VietQR và chế độ đối soát");
+      toast("Đã lưu cấu hình tài khoản ngân hàng VietQR");
     } else {
       toast((res && res.error) || "Không thể lưu cấu hình");
-    }
-  };
-
-  window.simulateBankWebhook = async function () {
-    const sel = document.getElementById("simWebhookTarget");
-    if (!sel || !sel.value) {
-      toast("Chưa có giao dịch chờ đối soát nào để kiểm thử Webhook");
-      return;
-    }
-    const [kind, code, amt] = sel.value.split("|");
-    const memo = kind === "order" ? `GYT ${code}` : `NAPVI ${code}`;
-    const res = await window.GY_BACKEND.call("webhook_vietqr", {
-      _webhookKey: DASH.settings.webhookSecret,
-      transferAmount: Number(amt),
-      content: `MBVCB.889123. ${memo} chuyen khoan`
-    });
-    if (res && res.ok) {
-      await refreshDashboard();
-      toast(`Webhook đã khớp giao dịch ${code} (${fmtMoney(amt)})`);
-    } else {
-      toast((res && res.error) || "Kiểm thử Webhook không thành công");
     }
   };
 
@@ -1354,17 +1378,6 @@
     const baseApiPrefix = `${window.location.origin}${window.location.pathname.replace(/admin\.html.*$/i, "")}api.php`;
     const payosWebhookUrl = `${baseApiPrefix}?action=webhook_payos`;
     const webhookUrl = `${baseApiPrefix}?action=webhook_vietqr&key=${encodeURIComponent(st.webhookSecret || "")}`;
-
-    const pendingTargets = [
-      ...(DASH.orders || []).filter((o) => o.status === "pending").map((o) => ({
-        val: `order|${o.orderCode}|${o.totalPaid}`,
-        label: `Đơn ${o.orderCode} — ${fmtMoney(o.totalPaid)} (${o.memo})`
-      })),
-      ...(DASH.topups || []).filter((t) => t.status === "pending").map((t) => ({
-        val: `topup|${t.topupCode}|${t.paid}`,
-        label: `Nạp ví ${t.topupCode} (${t.username}) — ${fmtMoney(t.paid)} (${t.memo})`
-      }))
-    ];
 
     document.getElementById("pane-payments").innerHTML = `
       <div class="panel-card">
@@ -1433,18 +1446,11 @@
         <div class="panel-card">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Tài khoản thụ hưởng &amp; chế độ đối soát</h2>
+              <h2 class="panel-title">Tài khoản thụ hưởng VietQR</h2>
               <p class="panel-sub">Tạo mã VietQR động chuẩn Napas tự điền số tiền và mã đơn trên ứng dụng ngân hàng</p>
             </div>
           </div>
           <form onsubmit="savePaymentAndBankSettings(event)">
-            <div class="field">
-              <label for="stPaymentMode">Quy trình mở khóa đơn chuyển khoản</label>
-              <select class="select-box" id="stPaymentMode">
-                <option value="manual_review" ${st.paymentMode !== "demo_auto" ? "selected" : ""}>Đối soát chuẩn — Chờ duyệt thủ công, mã PIN hoặc Webhook ngân hàng</option>
-                <option value="demo_auto" ${st.paymentMode === "demo_auto" ? "selected" : ""}>Tự động duyệt ngay — Dành cho phiên thuyết trình sản phẩm</option>
-              </select>
-            </div>
             <div class="form-row-2">
               <div class="field">
                 <label for="stBankCode">Mã ngân hàng Napas (MB, VCB, TCB, ACB...)</label>
@@ -1490,21 +1496,13 @@
       <div class="panel-card">
         <div class="panel-head">
           <div>
-            <h2 class="panel-title">Đường dẫn Webhook đối soát tự động 24/7</h2>
+            <h2 class="panel-title">Đường dẫn Webhook đối soát tự động 24/7 (SePay / Casso)</h2>
             <p class="panel-sub">Gắn URL này vào SePay hoặc Casso trên hosting PHP để tự mở khóa đơn ngay khi MB Bank báo có</p>
           </div>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <input class="input-box mono" type="text" readonly value="${esc(webhookUrl)}" style="flex:1;min-width:240px;font-size:12px;" />
           <button type="button" class="ctrl-btn" onclick="copyText('${esc(webhookUrl)}','đường dẫn Webhook')">Chép URL</button>
-        </div>
-        <div style="background:var(--adm-raised);border-radius:10px;padding:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <select class="select-box" id="simWebhookTarget" style="flex:1;min-width:240px;">
-            ${pendingTargets.length
-              ? pendingTargets.map((pt) => `<option value="${esc(pt.val)}">${esc(pt.label)}</option>`).join("")
-              : `<option value="">Không có giao dịch chờ đối soát nào để bắn thử</option>`}
-          </select>
-          <button type="button" class="ctrl-btn accent" onclick="simulateBankWebhook()">Giả lập biến động ngân hàng</button>
         </div>
       </div>
 
