@@ -261,6 +261,24 @@
     return null;
   }
 
+  async function payosCancelLinkLocal(payosCfg, orderInt, reason) {
+    if (!orderInt || !payosCfg || !payosCfg.clientId || !payosCfg.apiKey) return null;
+    try {
+      const resp = await fetch(`https://api-merchant.payos.vn/v2/payment-requests/${encodeURIComponent(orderInt)}/cancel`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-id": payosCfg.clientId.trim(),
+          "x-api-key": payosCfg.apiKey.trim()
+        },
+        body: JSON.stringify({ cancellationReason: String(reason || "Khách hàng hủy thanh toán") })
+      });
+      return await resp.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
   function isPayosTimedOut(rec) {
     if (!rec || rec.status !== "pending") return false;
     const po = rec.payos;
@@ -949,6 +967,59 @@
         const topupCode = String(input.topupCode || "").trim().toUpperCase();
         const tp = db.topups.find((x) => String(x.topupCode).toUpperCase() === topupCode && x.username === username);
         if (!tp) return { ok: false, error: "Không tìm thấy lệnh nạp ví." };
+        return { ok: true, topup: tp, balance: db.users[username].balance };
+      }
+
+      case "cancel_order": {
+        const code = String(input.orderCode || "").trim().toUpperCase();
+        const o = db.orders.find((x) => String(x.orderCode).toUpperCase() === code);
+        if (!o) return { ok: false, error: "Không tìm thấy đơn hàng để hủy." };
+        if (o.status !== "pending") {
+          return { ok: true, order: formatOrderForClient(o, db.productOverrides) };
+        }
+        if (o.payosOrderInt && isPayosReady(db.settings)) {
+          const remoteSt = await payosFetchStatusLocal(db.settings.payos, o.payosOrderInt);
+          if (remoteSt === "PAID") {
+            o.status = "paid";
+            o.approvedAt = nowIso();
+            o.approvedBy = "payos_api_poll";
+            saveLocalDb(db);
+            return { ok: true, order: formatOrderForClient(o, db.productOverrides) };
+          }
+          await payosCancelLinkLocal(db.settings.payos, o.payosOrderInt, "Khách hàng hủy thanh toán");
+        }
+        o.status = "rejected";
+        o.rejectReason = "Khách hàng đã hủy thanh toán";
+        saveLocalDb(db);
+        return { ok: true, order: formatOrderForClient(o, db.productOverrides) };
+      }
+
+      case "cancel_topup": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "user" || !db.users[claims.sub]) {
+          return { ok: false, error: "Vui lòng đăng nhập lại." };
+        }
+        const username = claims.sub;
+        const topupCode = String(input.topupCode || "").trim().toUpperCase();
+        const tp = db.topups.find((x) => String(x.topupCode).toUpperCase() === topupCode && x.username === username);
+        if (!tp) return { ok: false, error: "Không tìm thấy lệnh nạp ví." };
+        if (tp.status === "pending") {
+          if (tp.payosOrderInt && isPayosReady(db.settings)) {
+            const remoteSt = await payosFetchStatusLocal(db.settings.payos, tp.payosOrderInt);
+            if (remoteSt === "PAID") {
+              tp.status = "approved";
+              tp.approvedAt = nowIso();
+              tp.approvedBy = "payos_api_poll";
+              db.users[username].balance = (Number(db.users[username].balance) || 0) + (Number(tp.credit) || 0);
+              saveLocalDb(db);
+              return { ok: true, topup: tp, balance: db.users[username].balance };
+            }
+            await payosCancelLinkLocal(db.settings.payos, tp.payosOrderInt, "Khách hàng hủy thanh toán nạp ví");
+          }
+          tp.status = "rejected";
+          tp.rejectReason = "Khách hàng đã hủy thanh toán";
+          saveLocalDb(db);
+        }
         return { ok: true, topup: tp, balance: db.users[username].balance };
       }
 

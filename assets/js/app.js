@@ -145,7 +145,7 @@
     if (po.expiredAtUnix) return Number(po.expiredAtUnix) * 1000;
     if (po.expiresAt) return Date.parse(po.expiresAt) || 0;
     if (rec.createdAt) return (Date.parse(rec.createdAt) || 0) + 15 * 60 * 1000;
-    return 0;
+    return Date.now() + 15 * 60 * 1000;
   }
 
   function formatCountdownMmSs(remainMs) {
@@ -167,7 +167,7 @@
       const remain = Math.max(0, exp - now);
       const pill = el.closest(".payos-timer-pill");
       if (remain <= 0) {
-        el.textContent = "Đã hết hạn (15:00)";
+        el.textContent = "Đã hết hạn (00:00)";
         if (pill) pill.classList.add("is-urgent");
         const kind = el.getAttribute("data-kind") || "";
         const code = el.getAttribute("data-code") || "";
@@ -178,7 +178,7 @@
           if (kind === "topup") window.refreshPendingTopupNow(code);
         }
       } else {
-        el.textContent = `Còn ${formatCountdownMmSs(remain)} • Giới hạn 15 phút`;
+        el.textContent = `Còn ${formatCountdownMmSs(remain)}`;
         if (pill) pill.classList.toggle("is-urgent", remain < 120000);
       }
     });
@@ -194,6 +194,12 @@
   function renderPayosQrVisual(po, altText) {
     if (!po) return "";
     const qrPayload = po.qrCodeRaw || po.checkoutUrl || "";
+    if (qrPayload && window.GY_QR && typeof window.GY_QR.toDataUrl === "function") {
+      try {
+        const uri = window.GY_QR.toDataUrl(qrPayload, { size: 212, margin: 2 });
+        return `<div class="qr-svg-wrap"><img src="${uri}" width="212" height="212" alt="${esc(altText || "Mã QR PayOS")}" decoding="sync" /></div>`;
+      } catch (_) {}
+    }
     if (qrPayload && window.GY_QR && typeof window.GY_QR.toSvg === "function") {
       try {
         return `<div class="qr-svg-wrap">${window.GY_QR.toSvg(qrPayload, { size: 212, margin: 2 })}</div>`;
@@ -1119,6 +1125,28 @@
     renderCheckoutModal();
   };
 
+  window.cancelPendingOrder = async function (orderCode) {
+    const btn = document.getElementById("btnCancelOrderPay");
+    if (btn) btn.disabled = true;
+    stopOrderPolling();
+    stopCountdownLoop();
+    const res = await window.GY_BACKEND.call("cancel_order", { orderCode });
+    if (btn) btn.disabled = false;
+    if (!res || !res.ok || !res.order) {
+      toast((res && res.error) || "Không thể hủy giao dịch lúc này.");
+      return;
+    }
+    ACTIVE_SUBMITTED_ORDER = res.order;
+    cacheGuestOrderLocally(res.order);
+    if (PREFS.userToken) await syncUserSession();
+    renderCheckoutSubmittedView();
+    if (res.order.status === "paid") {
+      toast(`Đơn #${orderCode} đã được thanh toán thành công!`);
+    } else {
+      toast(`Đã hủy thanh toán đơn #${orderCode}.`);
+    }
+  };
+
   window.verifyOrderByPin = async function (orderCode) {
     const inp = document.getElementById("orderActivationPinInput");
     const pin = (inp ? inp.value : "").trim().toUpperCase();
@@ -1246,13 +1274,16 @@
           <strong style="color:var(--accent);font-size:15px;">⏳ Đang chờ thanh toán PayOS — #${esc(o.orderCode)}</strong>
           <button type="button" class="copy-chip" onclick="copyTransferField('${esc(o.orderCode)}', 'Mã đơn')">Chép mã</button>
         </div>
-        ${expMs ? `<div class="payos-timer-pill">⏱ <span class="payos-countdown" data-exp="${expMs}" data-kind="order" data-code="${esc(o.orderCode)}">Còn 15:00 • Giới hạn 15 phút</span></div>` : ""}
+        <div class="payos-timer-pill">
+          <span>⏱ Thời hạn thanh toán (15 phút)</span>
+          <span class="payos-countdown" data-exp="${expMs}" data-kind="order" data-code="${esc(o.orderCode)}">Còn 15:00</span>
+        </div>
         <div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;">
           Số tiền: <strong class="price-num">${fmtMoney(o.totalPaid)}</strong> • Nội dung CK: <strong>${esc(o.memo)}</strong><br/>
           SĐT/Email tra cứu: <strong>${esc(o.customerContact)}</strong>
         </div>
         <div style="font-size:12px;color:var(--muted);margin-top:6px;">
-          Vui lòng hoàn tất thanh toán trong 15 phút. Link tải Canva &amp; PSD sẽ tự động mở khóa ngay sau khi giao dịch thành công.
+          Hoàn tất chuyển khoản trong 15 phút để hệ thống tự mở khóa tệp Canva &amp; PSD ngay.
         </div>
       </div>
 
@@ -1266,10 +1297,11 @@
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="refreshPendingOrderNow('${esc(o.orderCode)}')">🔄 Kiểm tra ngay</button>
-        <a class="btn btn-primary btn-sm" href="https://zalo.me/0336676216" target="_blank" rel="noopener">💬 Nhắn Zalo hỗ trợ</a>
+        <button type="button" class="btn btn-cancel-pay btn-sm" id="btnCancelOrderPay" onclick="cancelPendingOrder('${esc(o.orderCode)}')">✕ Hủy thanh toán</button>
       </div>
+      <a class="btn btn-ghost btn-sm btn-block" href="https://zalo.me/0336676216" target="_blank" rel="noopener">💬 Nhắn Zalo hỗ trợ 0336676216</a>
     `;
     ensureCountdownLoop();
   }
@@ -1487,6 +1519,28 @@
     }
   };
 
+  window.cancelPendingTopup = async function (topupCode) {
+    if (!PREFS.userToken) return;
+    const btn = document.getElementById("btnCancelTopupPay");
+    if (btn) btn.disabled = true;
+    stopTopupPolling();
+    stopCountdownLoop();
+    const res = await window.GY_BACKEND.call("cancel_topup", { topupCode }, PREFS.userToken);
+    if (btn) btn.disabled = false;
+    if (!res || !res.ok || !res.topup) {
+      toast((res && res.error) || "Không thể hủy lệnh nạp ví.");
+      return;
+    }
+    ACTIVE_TOPUP_TX = res.topup;
+    await syncUserSession();
+    renderTopupModal();
+    if (res.topup.status === "approved") {
+      toast(`Lệnh nạp #${topupCode} đã thanh toán thành công!`);
+    } else {
+      toast(`Đã hủy giao dịch nạp ví #${topupCode}.`);
+    }
+  };
+
   function renderTopupModal() {
     const u = PREFS.currentUserProfile;
     if (!u) return;
@@ -1531,7 +1585,10 @@
             <strong style="color:var(--accent);font-size:15px;">⏳ Đang chờ thanh toán PayOS — #${esc(tp.topupCode)}</strong>
             <button type="button" class="copy-chip" onclick="copyTransferField('${esc(tp.topupCode)}', 'Mã nạp')">Chép mã</button>
           </div>
-          ${expMs ? `<div class="payos-timer-pill">⏱ <span class="payos-countdown" data-exp="${expMs}" data-kind="topup" data-code="${esc(tp.topupCode)}">Còn 15:00 • Giới hạn 15 phút</span></div>` : ""}
+          <div class="payos-timer-pill">
+            <span>⏱ Thời hạn thanh toán (15 phút)</span>
+            <span class="payos-countdown" data-exp="${expMs}" data-kind="topup" data-code="${esc(tp.topupCode)}">Còn 15:00</span>
+          </div>
           <div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;">
             Số tiền nạp ví: <strong class="price-num">${fmtMoney(tp.paid)}</strong> • Hoàn tất trong 15 phút để tự động cộng số dư.
           </div>
@@ -1567,10 +1624,11 @@
             ${po.checkoutUrl ? `<a class="btn btn-teal btn-sm btn-block" href="${esc(po.checkoutUrl)}" target="_blank" rel="noopener">↗ Mở cổng thanh toán PayOS trực tiếp</a>` : ""}
           </div>
         ` : ""}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
           <button type="button" class="btn btn-secondary btn-sm" onclick="refreshPendingTopupNow('${esc(tp.topupCode)}')">🔄 Kiểm tra ngay</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="resetTopupDraft()">← Chọn mức nạp khác</button>
+          <button type="button" class="btn btn-cancel-pay btn-sm" id="btnCancelTopupPay" onclick="cancelPendingTopup('${esc(tp.topupCode)}')">✕ Hủy thanh toán</button>
         </div>
+        <button type="button" class="btn btn-ghost btn-sm btn-block" onclick="resetTopupDraft()">← Chọn mức nạp khác</button>
       `;
       ensureCountdownLoop();
       return;
@@ -1860,9 +1918,13 @@
     const supEl = document.getElementById("liveSupportBadge");
     if (supEl) {
       const online = window.GY_TIME.isSupportOnline();
-      supEl.innerHTML = online
-        ? `<span style="color:var(--teal);font-weight:700;">(● Đang trực tuyến)</span>`
-        : `<span style="color:var(--muted);">(Ngoài giờ trực Zalo — Giao tự động vẫn mở 24/7)</span>`;
+      const nextState = online ? "1" : "0";
+      if (supEl.dataset.state !== nextState) {
+        supEl.dataset.state = nextState;
+        supEl.innerHTML = online
+          ? `<span style="color:var(--teal);font-weight:700;">(● Đang trực tuyến)</span>`
+          : `<span style="color:var(--muted);">(Ngoài giờ trực Zalo — Giao tự động vẫn mở 24/7)</span>`;
+      }
     }
     const yrEl = document.getElementById("footerYear");
     if (yrEl) {

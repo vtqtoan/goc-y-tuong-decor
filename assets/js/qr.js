@@ -433,5 +433,10 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${vb} ${vb}" shape-rendering="crispEdges" role="img" aria-label="Mã QR PayOS"><rect width="${vb}" height="${vb}" fill="${bg}"/><path d="${d}" fill="${fg}"/></svg>`;
   }
 
-  window.GY_QR = { encodeMatrix, toSvg };
+  function toDataUrl(text, opts) {
+    const svg = toSvg(text, opts);
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  window.GY_QR = { encodeMatrix, toSvg, toDataUrl };
 })();

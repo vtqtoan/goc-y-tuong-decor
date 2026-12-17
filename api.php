@@ -493,6 +493,11 @@ function payos_create_payment_link($payosCfg, $orderInt, $amount, $description, 
     ];
 }
 
+function payos_cancel_payment_link($payosCfg, $orderInt, $reason = 'Khách hàng hủy thanh toán') {
+    if (empty($orderInt) || !payos_is_ready(['payos' => $payosCfg])) return null;
+    return payos_http_call('POST', '/v2/payment-requests/' . (int)$orderInt . '/cancel', $payosCfg, ['cancellationReason' => $reason]);
+}
+
 function payos_normalize_sign_val($val) {
     if ($val === null || $val === 'null' || $val === 'undefined') return '';
     if (is_bool($val)) return $val ? 'true' : 'false';
@@ -1043,6 +1048,72 @@ switch ($action) {
                     ];
                 }
             }
+            return ['_code' => 404, 'ok' => false, 'error' => 'Không tìm thấy lệnh nạp ví.'];
+        }, true);
+        $code = isset($res['_code']) ? $res['_code'] : 200;
+        unset($res['_code']);
+        respond_json($res, $code);
+        break;
+
+    case 'cancel_order':
+        $res = with_store(function (&$store) use ($input) {
+            $orderCode = strtoupper(clean_str(isset($input['orderCode']) ? $input['orderCode'] : '', 30));
+            foreach ($store['orders'] as &$o) {
+                if (strtoupper($o['orderCode']) === $orderCode) {
+                    if ($o['status'] === 'pending') {
+                        if (!empty($o['payosOrderInt']) && payos_is_ready($store['settings'])) {
+                            $poCheck = payos_http_call('GET', '/v2/payment-requests/' . (int)$o['payosOrderInt'], $store['settings']['payos']);
+                            if (!empty($poCheck['body']['code']) && $poCheck['body']['code'] === '00' && strtoupper((string)($poCheck['body']['data']['status'] ?? '')) === 'PAID') {
+                                $o['status'] = 'paid';
+                                $o['approvedAt'] = date('c');
+                                $o['approvedBy'] = 'payos_api_poll';
+                                return ['ok' => true, 'order' => format_order_for_client($o, $store['productOverrides'])];
+                            }
+                            payos_cancel_payment_link($store['settings']['payos'], (int)$o['payosOrderInt'], 'Khách hàng hủy thanh toán');
+                        }
+                        $o['status'] = 'rejected';
+                        $o['rejectReason'] = 'Khách hàng đã hủy thanh toán';
+                    }
+                    return ['ok' => true, 'order' => format_order_for_client($o, $store['productOverrides'])];
+                }
+            }
+            unset($o);
+            return ['_code' => 404, 'ok' => false, 'error' => 'Không tìm thấy đơn hàng để hủy.'];
+        }, true);
+        $code = isset($res['_code']) ? $res['_code'] : 200;
+        unset($res['_code']);
+        respond_json($res, $code);
+        break;
+
+    case 'cancel_topup':
+        $res = with_store(function (&$store) use ($input, $reqToken) {
+            $claims = verify_token($reqToken, $store['meta']['jwt_secret']);
+            if (!$claims || $claims['role'] !== 'user' || empty($store['users'][$claims['sub']])) {
+                return ['_code' => 401, 'ok' => false, 'error' => 'Vui lòng đăng nhập lại.'];
+            }
+            $username = $claims['sub'];
+            $topupCode = strtoupper(clean_str(isset($input['topupCode']) ? $input['topupCode'] : '', 30));
+            foreach ($store['topups'] as &$tp) {
+                if (strtoupper($tp['topupCode']) === $topupCode && strtolower($tp['username']) === strtolower($username)) {
+                    if ($tp['status'] === 'pending') {
+                        if (!empty($tp['payosOrderInt']) && payos_is_ready($store['settings'])) {
+                            $poCheck = payos_http_call('GET', '/v2/payment-requests/' . (int)$tp['payosOrderInt'], $store['settings']['payos']);
+                            if (!empty($poCheck['body']['code']) && $poCheck['body']['code'] === '00' && strtoupper((string)($poCheck['body']['data']['status'] ?? '')) === 'PAID') {
+                                $tp['status'] = 'approved';
+                                $tp['approvedAt'] = date('c');
+                                $tp['approvedBy'] = 'payos_api_poll';
+                                $store['users'][$username]['balance'] = (int)$store['users'][$username]['balance'] + (int)$tp['credit'];
+                                return ['ok' => true, 'topup' => $tp, 'balance' => (int)$store['users'][$username]['balance']];
+                            }
+                            payos_cancel_payment_link($store['settings']['payos'], (int)$tp['payosOrderInt'], 'Khách hàng hủy thanh toán nạp ví');
+                        }
+                        $tp['status'] = 'rejected';
+                        $tp['rejectReason'] = 'Khách hàng đã hủy thanh toán';
+                    }
+                    return ['ok' => true, 'topup' => $tp, 'balance' => (int)$store['users'][$username]['balance']];
+                }
+            }
+            unset($tp);
             return ['_code' => 404, 'ok' => false, 'error' => 'Không tìm thấy lệnh nạp ví.'];
         }, true);
         $code = isset($res['_code']) ? $res['_code'] : 200;
