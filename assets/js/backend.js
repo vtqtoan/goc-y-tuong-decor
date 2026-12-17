@@ -191,6 +191,7 @@
     const signStr = `amount=${amt}&cancelUrl=${cancelUrl}&description=${descClean}&orderCode=${oid}&returnUrl=${returnUrl}`;
     const signature = await hmacSha256Hex(signStr, payosCfg.checksumKey.trim());
 
+    const expUnix = Math.floor(nowMs() / 1000) + 900; // Giới hạn thanh toán 15 phút
     try {
       const poResp = await fetch("https://api-merchant.payos.vn/v2/payment-requests", {
         method: "POST",
@@ -205,7 +206,7 @@
           description: descClean,
           cancelUrl,
           returnUrl,
-          expiredAt: Math.floor(nowMs() / 1000) + 1800,
+          expiredAt: expUnix,
           signature
         })
       });
@@ -214,22 +215,27 @@
         return { ok: false, error: (poJson && poJson.desc) ? `${poJson.desc} (code ${poJson.code || "?"})` : "PayOS từ chối tạo mã thanh toán" };
       }
       const d = poJson.data;
-      const qrImageUrl = d.accountNumber
-        ? `https://img.vietqr.io/image/${encodeURIComponent(d.bin || "970422")}-${encodeURIComponent(d.accountNumber)}-compact2.png?amount=${amt}&addInfo=${encodeURIComponent(d.description || descClean)}&accountName=${encodeURIComponent(d.accountName || "")}`
-        : "";
+      const qrCodeRaw = d.qrCode || "";
+      const qrImageUrl = qrCodeRaw
+        ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(qrCodeRaw)}`
+        : (d.accountNumber
+          ? `https://img.vietqr.io/image/${encodeURIComponent(d.bin || "970422")}-${encodeURIComponent(d.accountNumber)}-compact2.png?amount=${amt}&addInfo=${encodeURIComponent(d.description || descClean)}&accountName=${encodeURIComponent(d.accountName || "")}`
+          : "");
       return {
         ok: true,
         data: {
           orderInt: oid,
           paymentLinkId: d.paymentLinkId || "",
           checkoutUrl: d.checkoutUrl || "",
-          qrCodeRaw: d.qrCode || "",
+          qrCodeRaw,
           qrImageUrl,
           bin: d.bin || "970422",
           accountNumber: d.accountNumber || "",
           accountName: d.accountName || "",
           description: d.description || descClean,
-          amount: amt
+          amount: amt,
+          expiredAtUnix: expUnix,
+          expiresAt: new Date(expUnix * 1000).toISOString()
         }
       };
     } catch (err) {
@@ -255,6 +261,15 @@
     return null;
   }
 
+  function isPayosTimedOut(rec) {
+    if (!rec || rec.status !== "pending") return false;
+    const po = rec.payos;
+    const expMs = po && po.expiredAtUnix
+      ? Number(po.expiredAtUnix) * 1000
+      : (po && po.expiresAt ? Date.parse(po.expiresAt) : 0);
+    return !!(expMs && nowMs() >= expMs);
+  }
+
   async function payosSyncPendingTopupsLocal(db, username) {
     if (!isPayosReady(db.settings)) return false;
     let changed = false;
@@ -269,8 +284,9 @@
             db.users[username].balance = (Number(db.users[username].balance) || 0) + (Number(tp.credit) || 0);
           }
           changed = true;
-        } else if (remoteSt === "CANCELLED" || remoteSt === "EXPIRED") {
+        } else if (remoteSt === "CANCELLED" || remoteSt === "EXPIRED" || isPayosTimedOut(tp)) {
           tp.status = "rejected";
+          tp.rejectReason = remoteSt === "CANCELLED" ? "Đã hủy trên PayOS" : "Hết hạn thanh toán 15 phút";
           changed = true;
         }
       }
@@ -825,8 +841,9 @@
             o.approvedAt = nowIso();
             o.approvedBy = "payos_api_poll";
             saveLocalDb(db);
-          } else if (remoteSt === "CANCELLED" || remoteSt === "EXPIRED") {
+          } else if (remoteSt === "CANCELLED" || remoteSt === "EXPIRED" || isPayosTimedOut(o)) {
             o.status = "rejected";
+            o.rejectReason = remoteSt === "CANCELLED" ? "Đã hủy trên PayOS" : "Hết hạn thanh toán 15 phút";
             saveLocalDb(db);
           }
         }

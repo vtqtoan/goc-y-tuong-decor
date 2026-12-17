@@ -47,6 +47,7 @@
   let DRAFT_TOPUP_CODE = "";
   let ACTIVE_TOPUP_TX = null;
   let TOPUP_POLL_TIMER = null;
+  let COUNTDOWN_TIMER = null;
   let AUTH_MODE = "login";
 
   function loadPrefs() {
@@ -128,6 +129,78 @@
     }
   }
 
+  function stopCountdownLoop() {
+    if (COUNTDOWN_TIMER) {
+      clearInterval(COUNTDOWN_TIMER);
+      COUNTDOWN_TIMER = null;
+    }
+  }
+
+  function getPayosExpiryMs(rec) {
+    if (!rec) return 0;
+    const po = rec.payos || {};
+    if (po.expiredAtUnix) return Number(po.expiredAtUnix) * 1000;
+    if (po.expiresAt) return Date.parse(po.expiresAt) || 0;
+    if (rec.createdAt) return (Date.parse(rec.createdAt) || 0) + 15 * 60 * 1000;
+    return 0;
+  }
+
+  function formatCountdownMmSs(remainMs) {
+    const totalSec = Math.max(0, Math.floor(remainMs / 1000));
+    const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const ss = String(totalSec % 60).padStart(2, "0");
+    return `${mm}:${ss}`;
+  }
+
+  function tickPayosCountdowns() {
+    const els = document.querySelectorAll(".payos-countdown[data-exp]");
+    if (!els.length) {
+      stopCountdownLoop();
+      return;
+    }
+    const now = window.GY_TIME ? window.GY_TIME.nowMs() : Date.now();
+    els.forEach((el) => {
+      const exp = Number(el.getAttribute("data-exp") || 0);
+      const remain = Math.max(0, exp - now);
+      const pill = el.closest(".payos-timer-pill");
+      if (remain <= 0) {
+        el.textContent = "Đã hết hạn (15:00)";
+        if (pill) pill.classList.add("is-urgent");
+        if (!el.dataset.expiredTriggered) {
+          el.dataset.expiredTriggered = "1";
+          const kind = el.getAttribute("data-kind");
+          const code = el.getAttribute("data-code");
+          if (kind === "order" && code) window.refreshPendingOrderNow(code);
+          if (kind === "topup" && code) window.refreshPendingTopupNow(code);
+        }
+      } else {
+        el.textContent = `Còn ${formatCountdownMmSs(remain)} • Giới hạn 15 phút`;
+        if (pill) pill.classList.toggle("is-urgent", remain < 120000);
+      }
+    });
+  }
+
+  function ensureCountdownLoop() {
+    tickPayosCountdowns();
+    if (!COUNTDOWN_TIMER && document.querySelectorAll(".payos-countdown[data-exp]").length) {
+      COUNTDOWN_TIMER = setInterval(tickPayosCountdowns, 1000);
+    }
+  }
+
+  function renderPayosQrVisual(po, altText) {
+    if (!po) return "";
+    const qrPayload = po.qrCodeRaw || po.checkoutUrl || "";
+    if (qrPayload && window.GY_QR && typeof window.GY_QR.toSvg === "function") {
+      try {
+        return `<div class="qr-svg-wrap">${window.GY_QR.toSvg(qrPayload, { size: 212, margin: 2 })}</div>`;
+      } catch (_) {}
+    }
+    if (po.qrImageUrl) {
+      return `<img src="${esc(po.qrImageUrl)}" alt="${esc(altText || "Mã QR PayOS")}" onerror="this.style.display='none'" />`;
+    }
+    return "";
+  }
+
   function syncBodyModalLock() {
     const anyOpen = document.querySelector(".overlay.open, .drawer-overlay.open");
     document.body.classList.toggle("modal-open", !!anyOpen);
@@ -151,9 +224,11 @@
     }
     if (id === "checkoutModal") {
       stopOrderPolling();
+      stopCountdownLoop();
     }
     if (id === "topupModal") {
       stopTopupPolling();
+      stopCountdownLoop();
     }
     syncBodyModalLock();
   };
@@ -1025,6 +1100,18 @@
     }
   };
 
+  window.resetCheckoutDraft = function () {
+    stopOrderPolling();
+    stopCountdownLoop();
+    if ((!CHECKOUT_ITEMS || !CHECKOUT_ITEMS.length) && ACTIVE_SUBMITTED_ORDER && Array.isArray(ACTIVE_SUBMITTED_ORDER.items)) {
+      CHECKOUT_ITEMS = ACTIVE_SUBMITTED_ORDER.items.map((x) => Object.assign({}, x));
+    }
+    ACTIVE_SUBMITTED_ORDER = null;
+    DRAFT_ORDER_CODE = "QR-" + window.GY_BACKEND.randHex(6);
+    CHECKOUT_METHOD = "payos";
+    renderCheckoutModal();
+  };
+
   window.verifyOrderByPin = async function (orderCode) {
     const inp = document.getElementById("orderActivationPinInput");
     const pin = (inp ? inp.value : "").trim().toUpperCase();
@@ -1100,20 +1187,24 @@
     if (o.status === "rejected") {
       body.innerHTML = `
         <div style="background:var(--danger-soft);border:1px solid var(--danger);padding:14px;border-radius:12px;margin-bottom:14px;">
-          <div style="font-weight:800;color:var(--danger);">✕ Đơn #${esc(o.orderCode)} chưa khớp giao dịch chuyển khoản</div>
-          <p style="font-size:13px;margin:6px 0 0;">Vui lòng liên hệ Zalo Kỹ thuật 0336676216 kèm ảnh biên lai để được mở khóa ngay.</p>
+          <div style="font-weight:800;color:var(--danger);">✕ ${esc(o.rejectReason || ("Đơn #" + o.orderCode + " chưa hoàn tất thanh toán"))}</div>
+          <p style="font-size:13px;margin:6px 0 0;">Giao dịch quá giới hạn 15 phút hoặc đã bị hủy trên PayOS. Bạn có thể tạo lại mã QR mới hoặc liên hệ Zalo 0336676216.</p>
         </div>
-        <a class="btn btn-primary btn-block" href="https://zalo.me/0336676216" target="_blank" rel="noopener">Nhắn Zalo Hỗ Trợ 0336676216</a>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" class="btn btn-teal btn-sm" onclick="resetCheckoutDraft()">Tạo lại mã QR mới</button>
+          <a class="btn btn-primary btn-sm" href="https://zalo.me/0336676216" target="_blank" rel="noopener">Nhắn Zalo Hỗ Trợ</a>
+        </div>
       `;
       return;
     }
 
-    // Pending verification view (with PayOS Virtual Account QR when available)
+    // Pending verification view (with PayOS Virtual Account QR + 15-min countdown)
     const po = o.payos || null;
+    const expMs = getPayosExpiryMs(o);
     const poBoxHtml = po ? `
       <div class="qr-box" style="margin-bottom:12px;">
-        ${po.qrImageUrl ? `<img src="${esc(po.qrImageUrl)}" alt="Mã VietQR PayOS định danh" />` : ""}
-        <div style="font-size:12px;color:#0F766E;font-weight:700;">Quét mã PayOS bên trên — Hệ thống tự mở khóa tệp trong 2–3 giây sau khi chuyển khoản</div>
+        ${renderPayosQrVisual(po, "Mã QR PayOS định danh")}
+        <div style="font-size:12px;color:#0F766E;font-weight:700;">Quét mã QR PayOS bằng App Ngân hàng — Tự mở khóa tệp sau 2 giây</div>
         <div class="qr-meta-grid">
           <div class="qr-meta-row"><span>Chủ tài khoản</span><strong>${esc(po.accountName || "")}</strong></div>
           <div class="qr-meta-row">
@@ -1144,16 +1235,17 @@
 
     body.innerHTML = `
       <div style="background:var(--accent-soft);border:1px solid var(--accent);padding:14px;border-radius:12px;margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong style="color:var(--accent);font-size:15px;">⏳ ${po ? "Đang chờ thanh toán PayOS" : "Đang chờ xác nhận VietQR"} — #${esc(o.orderCode)}</strong>
+        <div class="payos-status-head">
+          <strong style="color:var(--accent);font-size:15px;">⏳ Đang chờ thanh toán PayOS — #${esc(o.orderCode)}</strong>
           <button type="button" class="copy-chip" onclick="copyTransferField('${esc(o.orderCode)}', 'Mã đơn')">Chép mã</button>
         </div>
-        <div style="font-size:12.5px;color:var(--ink-2);margin-top:6px;">
+        ${expMs ? `<div class="payos-timer-pill">⏱ <span class="payos-countdown" data-exp="${expMs}" data-kind="order" data-code="${esc(o.orderCode)}">Còn 15:00 • Giới hạn 15 phút</span></div>` : ""}
+        <div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;">
           Số tiền: <strong class="price-num">${fmtMoney(o.totalPaid)}</strong> • Nội dung CK: <strong>${esc(o.memo)}</strong><br/>
           SĐT/Email tra cứu: <strong>${esc(o.customerContact)}</strong>
         </div>
-        <div style="font-size:12px;color:var(--muted);margin-top:8px;">
-          Trang này tự động kiểm tra mỗi 3 giây. Ngay khi giao dịch hoàn tất, link tải Canva &amp; PSD sẽ tự động mở khóa tại đây.
+        <div style="font-size:12px;color:var(--muted);margin-top:6px;">
+          Vui lòng hoàn tất thanh toán trong 15 phút. Link tải Canva &amp; PSD sẽ tự động mở khóa ngay sau khi giao dịch thành công.
         </div>
       </div>
 
@@ -1169,9 +1261,10 @@
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="refreshPendingOrderNow('${esc(o.orderCode)}')">🔄 Kiểm tra ngay</button>
-        <a class="btn btn-primary btn-sm" href="https://zalo.me/0336676216" target="_blank" rel="noopener">💬 Nhắn Zalo duyệt gấp</a>
+        <a class="btn btn-primary btn-sm" href="https://zalo.me/0336676216" target="_blank" rel="noopener">💬 Nhắn Zalo hỗ trợ</a>
       </div>
     `;
+    ensureCountdownLoop();
   }
 
   // Account Modal (Hashed Auth + Recovery PIN)
@@ -1390,6 +1483,7 @@
     if (ACTIVE_TOPUP_TX) {
       const tp = ACTIVE_TOPUP_TX;
       const po = tp.payos || null;
+      const expMs = getPayosExpiryMs(tp);
       if (tp.status === "approved") {
         document.getElementById("topupBody").innerHTML = `
           <div style="background:var(--teal-soft);border:1px solid var(--teal);padding:16px;border-radius:12px;margin-bottom:14px;">
@@ -1407,19 +1501,34 @@
         return;
       }
 
+      if (tp.status === "rejected") {
+        document.getElementById("topupBody").innerHTML = `
+          <div style="background:var(--danger-soft);border:1px solid var(--danger);padding:16px;border-radius:12px;margin-bottom:14px;">
+            <div style="font-weight:800;color:var(--danger);font-size:15px;">✕ ${esc(tp.rejectReason || ("Lệnh nạp #" + tp.topupCode + " đã hết hạn hoặc bị hủy"))}</div>
+            <div style="font-size:13px;color:var(--ink-2);margin-top:6px;">
+              Mỗi mã QR PayOS chỉ có hiệu lực trong 15 phút. Vui lòng tạo lại mã QR mới để nạp ví.
+            </div>
+          </div>
+          <button type="button" class="btn btn-teal btn-block" onclick="resetTopupDraft()">Tạo lại mã QR PayOS mới</button>
+        `;
+        return;
+      }
+
       document.getElementById("topupBody").innerHTML = `
         <div style="background:var(--accent-soft);border:1px solid var(--accent);padding:14px;border-radius:12px;margin-bottom:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div class="payos-status-head">
             <strong style="color:var(--accent);font-size:15px;">⏳ Đang chờ thanh toán PayOS — #${esc(tp.topupCode)}</strong>
             <button type="button" class="copy-chip" onclick="copyTransferField('${esc(tp.topupCode)}', 'Mã nạp')">Chép mã</button>
           </div>
-          <div style="font-size:12.5px;color:var(--ink-2);margin-top:6px;">
-            Số tiền nạp ví: <strong class="price-num">${fmtMoney(tp.paid)}</strong> • Tự động cộng ví sau 2 giây khi chuyển khoản thành công.
+          ${expMs ? `<div class="payos-timer-pill">⏱ <span class="payos-countdown" data-exp="${expMs}" data-kind="topup" data-code="${esc(tp.topupCode)}">Còn 15:00 • Giới hạn 15 phút</span></div>` : ""}
+          <div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;">
+            Số tiền nạp ví: <strong class="price-num">${fmtMoney(tp.paid)}</strong> • Hoàn tất trong 15 phút để tự động cộng số dư.
           </div>
         </div>
         ${po ? `
           <div class="qr-box" style="margin-bottom:12px;">
-            ${po.qrImageUrl ? `<img src="${esc(po.qrImageUrl)}" alt="Mã QR PayOS nạp ví" />` : ""}
+            ${renderPayosQrVisual(po, "Mã QR PayOS nạp ví")}
+            <div style="font-size:12px;color:#0F766E;font-weight:700;">Quét mã QR PayOS bằng App Ngân hàng — Tự cộng ví sau 2 giây</div>
             <div class="qr-meta-grid">
               <div class="qr-meta-row"><span>Chủ tài khoản</span><strong>${esc(po.accountName || "")}</strong></div>
               <div class="qr-meta-row">
@@ -1452,6 +1561,7 @@
           <button type="button" class="btn btn-ghost btn-sm" onclick="resetTopupDraft()">← Chọn mức nạp khác</button>
         </div>
       `;
+      ensureCountdownLoop();
       return;
     }
 
@@ -1480,7 +1590,7 @@
         </div>
         <div style="font-size:12.5px;color:var(--ink-2);">
           ${isPayosLive
-            ? "Hệ thống tạo mã QR PayOS định danh và tự động cộng đúng số dư vào ví ngay sau khi chuyển khoản thành công."
+            ? "Hệ thống tạo mã QR PayOS định danh (hiệu lực 15 phút) và tự động cộng đúng số dư vào ví ngay sau khi chuyển khoản thành công."
             : "Vui lòng cấu hình đủ Client ID, API Key và Checksum Key trong Trang Quản Trị trước khi nạp ví."}
         </div>
       </div>

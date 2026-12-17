@@ -444,13 +444,14 @@ function payos_create_payment_link($payosCfg, $orderInt, $amount, $description, 
     $signStr = "amount={$amt}&cancelUrl={$cancelUrl}&description={$descClean}&orderCode={$oid}&returnUrl={$returnUrl}";
     $signature = hash_hmac('sha256', $signStr, trim($payosCfg['checksumKey']));
 
+    $expUnix = time() + 900; // Giới hạn thanh toán 15 phút
     $payload = [
         'orderCode' => $oid,
         'amount' => $amt,
         'description' => $descClean,
         'cancelUrl' => $cancelUrl,
         'returnUrl' => $returnUrl,
-        'expiredAt' => time() + 1800,
+        'expiredAt' => $expUnix,
         'signature' => $signature
     ];
     $res = payos_http_call('POST', '/v2/payment-requests', $payosCfg, $payload);
@@ -466,9 +467,12 @@ function payos_create_payment_link($payosCfg, $orderInt, $amount, $description, 
     $accNo = isset($d['accountNumber']) ? $d['accountNumber'] : '';
     $accName = isset($d['accountName']) ? $d['accountName'] : '';
     $memo = isset($d['description']) ? $d['description'] : $descClean;
-    $qrImgUrl = ($accNo !== '')
-        ? ('https://img.vietqr.io/image/' . rawurlencode($bin) . '-' . rawurlencode($accNo) . '-compact2.png?amount=' . $amt . '&addInfo=' . rawurlencode($memo) . '&accountName=' . rawurlencode($accName))
-        : '';
+    $qrRaw = isset($d['qrCode']) ? $d['qrCode'] : '';
+    $qrImgUrl = ($qrRaw !== '')
+        ? ('https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=' . rawurlencode($qrRaw))
+        : (($accNo !== '')
+            ? ('https://img.vietqr.io/image/' . rawurlencode($bin) . '-' . rawurlencode($accNo) . '-compact2.png?amount=' . $amt . '&addInfo=' . rawurlencode($memo) . '&accountName=' . rawurlencode($accName))
+            : '');
 
     return [
         'ok' => true,
@@ -476,13 +480,15 @@ function payos_create_payment_link($payosCfg, $orderInt, $amount, $description, 
             'orderInt' => $oid,
             'paymentLinkId' => isset($d['paymentLinkId']) ? $d['paymentLinkId'] : '',
             'checkoutUrl' => isset($d['checkoutUrl']) ? $d['checkoutUrl'] : '',
-            'qrCodeRaw' => isset($d['qrCode']) ? $d['qrCode'] : '',
+            'qrCodeRaw' => $qrRaw,
             'qrImageUrl' => $qrImgUrl,
             'bin' => $bin,
             'accountNumber' => $accNo,
             'accountName' => $accName,
             'description' => $memo,
-            'amount' => $amt
+            'amount' => $amt,
+            'expiredAtUnix' => $expUnix,
+            'expiresAt' => gmdate('c', $expUnix)
         ]
     ];
 }
@@ -911,9 +917,13 @@ switch ($action) {
                                 $o['status'] = 'paid';
                                 $o['approvedAt'] = date('c');
                                 $o['approvedBy'] = 'payos_api_poll';
-                            } elseif ($remoteSt === 'CANCELLED') {
+                            } elseif ($remoteSt === 'CANCELLED' || $remoteSt === 'EXPIRED' || (!empty($o['payos']['expiredAtUnix']) && time() >= (int)$o['payos']['expiredAtUnix'])) {
                                 $o['status'] = 'rejected';
+                                $o['rejectReason'] = $remoteSt === 'CANCELLED' ? 'Đã hủy trên PayOS' : 'Hết hạn thanh toán 15 phút';
                             }
+                        } elseif (!empty($o['payos']['expiredAtUnix']) && time() >= (int)$o['payos']['expiredAtUnix']) {
+                            $o['status'] = 'rejected';
+                            $o['rejectReason'] = 'Hết hạn thanh toán 15 phút';
                         }
                     }
                     return [
