@@ -84,10 +84,10 @@ function default_store_data() {
                 'B2B15' => ['percent' => 15, 'minOrder' => 200000, 'firstOrderOnly' => false, 'active' => true, 'label' => 'Giảm 15% đơn B2B/Combo từ 200.000đ']
             ],
             'topupTiers' => [
-                ['amount' => 100000, 'bonusPercent' => 0, 'label' => 'Nạp cơ bản'],
-                ['amount' => 200000, 'bonusPercent' => 10, 'label' => 'Tặng +10% B2B'],
-                ['amount' => 500000, 'bonusPercent' => 15, 'label' => 'Tặng +15% Xưởng in'],
-                ['amount' => 1000000, 'bonusPercent' => 20, 'label' => 'Tặng +20% Studio VIP']
+                ['amount' => 50000, 'bonusPercent' => 0, 'label' => 'Nạp 50.000 đ'],
+                ['amount' => 100000, 'bonusPercent' => 0, 'label' => 'Nạp 100.000 đ'],
+                ['amount' => 200000, 'bonusPercent' => 0, 'label' => 'Nạp 200.000 đ'],
+                ['amount' => 500000, 'bonusPercent' => 0, 'label' => 'Nạp 500.000 đ']
             ]
         ],
         'productOverrides' => [], // id => product patch or custom product
@@ -333,7 +333,31 @@ function has_prior_paid_order($store, $username, $contact) {
 function payos_is_ready($settings) {
     if (empty($settings['payos']) || !is_array($settings['payos'])) return false;
     $p = $settings['payos'];
-    return !empty($p['enabled']) && !empty($p['clientId']) && !empty($p['apiKey']) && !empty($p['checksumKey']);
+    $hasKeys = !empty($p['clientId']) && !empty($p['apiKey']) && !empty($p['checksumKey']);
+    return $hasKeys && (!isset($p['enabled']) || !empty($p['enabled']));
+}
+
+function payos_sync_pending_topups(&$store, $username) {
+    if (!payos_is_ready($store['settings'])) return;
+    foreach ($store['topups'] as &$tp) {
+        if ($tp['status'] === 'pending' && !empty($tp['username']) && strtolower($tp['username']) === strtolower($username) && !empty($tp['payosOrderInt'])) {
+            $poCheck = payos_http_call('GET', '/v2/payment-requests/' . (int)$tp['payosOrderInt'], $store['settings']['payos']);
+            if (!empty($poCheck['body']['code']) && $poCheck['body']['code'] === '00' && !empty($poCheck['body']['data']['status'])) {
+                $remoteSt = strtoupper($poCheck['body']['data']['status']);
+                if ($remoteSt === 'PAID') {
+                    $tp['status'] = 'approved';
+                    $tp['approvedAt'] = date('c');
+                    $tp['approvedBy'] = 'payos_api_poll';
+                    if (isset($store['users'][$username])) {
+                        $store['users'][$username]['balance'] = (int)$store['users'][$username]['balance'] + (int)$tp['credit'];
+                    }
+                } elseif ($remoteSt === 'CANCELLED' || $remoteSt === 'EXPIRED') {
+                    $tp['status'] = 'rejected';
+                }
+            }
+        }
+    }
+    unset($tp);
 }
 
 function payos_detect_base_url($inputBase = '') {
@@ -608,6 +632,9 @@ switch ($action) {
                 return ['_code' => 401, 'ok' => false, 'error' => 'Mật khẩu chưa chính xác.'];
             }
 
+            payos_sync_pending_topups($store, $username);
+            $u = $store['users'][$username];
+
             $userOrders = [];
             foreach ($store['orders'] as $o) {
                 if (!empty($o['username']) && strtolower($o['username']) === $username) {
@@ -632,7 +659,7 @@ switch ($action) {
                     'topups' => $userTopups
                 ]
             ];
-        }, false);
+        }, true);
         $code = isset($res['_code']) ? $res['_code'] : 200;
         unset($res['_code']);
         respond_json($res, $code);
@@ -670,6 +697,7 @@ switch ($action) {
                 return ['_code' => 401, 'ok' => false, 'error' => 'Phiên đăng nhập đã hết hạn.'];
             }
             $username = $claims['sub'];
+            payos_sync_pending_topups($store, $username);
             $u = $store['users'][$username];
             $userOrders = [];
             foreach ($store['orders'] as $o) {
@@ -692,7 +720,7 @@ switch ($action) {
                     'topups' => $userTopups
                 ]
             ];
-        }, false);
+        }, true);
         $code = isset($res['_code']) ? $res['_code'] : 200;
         unset($res['_code']);
         respond_json($res, $code);
@@ -775,19 +803,19 @@ switch ($action) {
                 $methodLabel = 'Tải thử miễn phí 0đ';
             } elseif ($method === 'wallet') {
                 if (!$username) {
-                    return ['_code' => 401, 'ok' => false, 'error' => 'Vui lòng đăng nhập tài khoản để thanh toán bằng Ví B2B.'];
+                    return ['_code' => 401, 'ok' => false, 'error' => 'Vui lòng đăng nhập tài khoản để thanh toán bằng Ví.'];
                 }
                 $u = &$store['users'][$username];
                 if (!empty($u['locked'])) {
                     return ['_code' => 403, 'ok' => false, 'error' => 'Tài khoản đang bị tạm khóa.'];
                 }
                 if ((int)$u['balance'] < $finalTotal) {
-                    return ['_code' => 400, 'ok' => false, 'error' => 'Số dư Ví B2B không đủ để thanh toán đơn hàng này.'];
+                    return ['_code' => 400, 'ok' => false, 'error' => 'Số dư Ví không đủ để thanh toán đơn hàng này.'];
                 }
                 $u['balance'] = (int)$u['balance'] - $finalTotal;
                 $orderCode = 'WL-' . $suffix;
                 $status = 'paid';
-                $methodLabel = 'Ví thành viên B2B';
+                $methodLabel = 'Ví tài khoản';
                 if ($customerContact === '') $customerContact = $username;
             } else {
                 if ($customerContact === '' && !$username) {
@@ -808,22 +836,26 @@ switch ($action) {
                 }
 
                 $status = 'pending';
-                $methodLabel = payos_is_ready($store['settings']) ? 'PayOS VietQR Tự động' : 'VietQR Chuyển khoản';
+                $methodLabel = 'PayOS';
             }
 
             $activationPin = strtoupper(substr(random_hex(4), 0, 6));
             $payosData = null;
             $payosOrderInt = null;
 
-            if ($status === 'pending' && $method === 'guest_qr' && payos_is_ready($store['settings'])) {
+            if ($status === 'pending' && $method !== 'wallet') {
+                if (!payos_is_ready($store['settings'])) {
+                    return ['_code' => 400, 'ok' => false, 'error' => 'Cổng PayOS chưa được gắn đủ 3 khóa (Client ID, API Key, Checksum Key) trong trang Admin.'];
+                }
                 $payosOrderInt = payos_generate_int_code($store);
                 $baseUrl = payos_detect_base_url(isset($input['clientOriginUrl']) ? clean_str($input['clientOriginUrl'], 200) : '');
                 $retUrl = $baseUrl . '/index.html?payos=return&order=' . rawurlencode($orderCode);
                 $canUrl = $baseUrl . '/index.html?payos=cancel&order=' . rawurlencode($orderCode);
                 $poRes = payos_create_payment_link($store['settings']['payos'], $payosOrderInt, $finalTotal, 'GYT ' . $payosOrderInt, $retUrl, $canUrl);
-                if (!empty($poRes['ok']) && !empty($poRes['data'])) {
-                    $payosData = $poRes['data'];
+                if (empty($poRes['ok']) || empty($poRes['data'])) {
+                    return ['_code' => 400, 'ok' => false, 'error' => 'PayOS lỗi: ' . (isset($poRes['error']) ? $poRes['error'] : 'Không tạo được mã thanh toán')];
                 }
+                $payosData = $poRes['data'];
             }
 
             $order = [
@@ -933,33 +965,28 @@ switch ($action) {
                 return ['_code' => 400, 'ok' => false, 'error' => 'Mức nạp tối thiểu là 10.000 đ.'];
             }
 
-            // Compute authoritative bonus from configured tiers
-            $bonusPercent = 0;
-            foreach ($store['settings']['topupTiers'] as $t) {
-                if ($paid >= (int)$t['amount'] && (int)$t['bonusPercent'] >= $bonusPercent) {
-                    $bonusPercent = (int)$t['bonusPercent'];
-                }
+            if (!payos_is_ready($store['settings'])) {
+                return ['_code' => 400, 'ok' => false, 'error' => 'Cổng PayOS chưa được gắn đủ 3 khóa trong trang Admin.'];
             }
-            $bonus = (int)round($paid * $bonusPercent / 100);
-            $credit = $paid + $bonus;
+
+            // Standard 1:1 wallet top-up (no B2B bonus tiers)
+            $bonusPercent = 0;
+            $credit = $paid;
             $suffix = strtoupper(substr(random_hex(4), 0, 6));
             $topupCode = !empty($input['topupCode']) && preg_match('/^TP-[A-Z0-9]{5,10}$/', $input['topupCode'])
                 ? $input['topupCode']
                 : ('TP-' . $suffix);
 
             $status = 'pending';
-            $payosData = null;
-            $payosOrderInt = null;
-            if ($status === 'pending' && payos_is_ready($store['settings'])) {
-                $payosOrderInt = payos_generate_int_code($store);
-                $baseUrl = payos_detect_base_url(isset($input['clientOriginUrl']) ? clean_str($input['clientOriginUrl'], 200) : '');
-                $retUrl = $baseUrl . '/index.html?payos=topup_return&topup=' . rawurlencode($topupCode);
-                $canUrl = $baseUrl . '/index.html?payos=topup_cancel&topup=' . rawurlencode($topupCode);
-                $poRes = payos_create_payment_link($store['settings']['payos'], $payosOrderInt, $paid, 'NAPVI ' . $payosOrderInt, $retUrl, $canUrl);
-                if (!empty($poRes['ok']) && !empty($poRes['data'])) {
-                    $payosData = $poRes['data'];
-                }
+            $payosOrderInt = payos_generate_int_code($store);
+            $baseUrl = payos_detect_base_url(isset($input['clientOriginUrl']) ? clean_str($input['clientOriginUrl'], 200) : '');
+            $retUrl = $baseUrl . '/index.html?payos=topup_return&topup=' . rawurlencode($topupCode);
+            $canUrl = $baseUrl . '/index.html?payos=topup_cancel&topup=' . rawurlencode($topupCode);
+            $poRes = payos_create_payment_link($store['settings']['payos'], $payosOrderInt, $paid, 'NAPVI ' . $payosOrderInt, $retUrl, $canUrl);
+            if (empty($poRes['ok']) || empty($poRes['data'])) {
+                return ['_code' => 400, 'ok' => false, 'error' => 'PayOS lỗi: ' . (isset($poRes['error']) ? $poRes['error'] : 'Không tạo được mã nạp ví')];
             }
+            $payosData = $poRes['data'];
 
             $tp = [
                 'topupCode' => $topupCode,
@@ -971,7 +998,7 @@ switch ($action) {
                 'paid' => $paid,
                 'bonusPercent' => $bonusPercent,
                 'credit' => $credit,
-                'memo' => $payosData ? $payosData['description'] : ('NAPVI ' . $topupCode),
+                'memo' => $payosData['description'],
                 'transferRef' => $transferRef,
                 'status' => $status
             ];
@@ -982,6 +1009,31 @@ switch ($action) {
                 'topup' => $tp,
                 'balance' => (int)$store['users'][$username]['balance']
             ];
+        }, true);
+        $code = isset($res['_code']) ? $res['_code'] : 200;
+        unset($res['_code']);
+        respond_json($res, $code);
+        break;
+
+    case 'check_topup':
+        $res = with_store(function (&$store) use ($input, $reqToken) {
+            $claims = verify_token($reqToken, $store['meta']['jwt_secret']);
+            if (!$claims || $claims['role'] !== 'user' || empty($store['users'][$claims['sub']])) {
+                return ['_code' => 401, 'ok' => false, 'error' => 'Vui lòng đăng nhập lại.'];
+            }
+            $username = $claims['sub'];
+            payos_sync_pending_topups($store, $username);
+            $topupCode = strtoupper(clean_str(isset($input['topupCode']) ? $input['topupCode'] : '', 30));
+            foreach ($store['topups'] as $tp) {
+                if (strtoupper($tp['topupCode']) === $topupCode && strtolower($tp['username']) === strtolower($username)) {
+                    return [
+                        'ok' => true,
+                        'topup' => $tp,
+                        'balance' => (int)$store['users'][$username]['balance']
+                    ];
+                }
+            }
+            return ['_code' => 404, 'ok' => false, 'error' => 'Không tìm thấy lệnh nạp ví.'];
         }, true);
         $code = isset($res['_code']) ? $res['_code'] : 200;
         unset($res['_code']);
@@ -1423,11 +1475,14 @@ switch ($action) {
             }
             if (isset($input['payos']) && is_array($input['payos'])) {
                 $prevPo = isset($store['settings']['payos']) && is_array($store['settings']['payos']) ? $store['settings']['payos'] : [];
+                $newCid = isset($input['payos']['clientId']) ? clean_str($input['payos']['clientId'], 120) : (isset($prevPo['clientId']) ? $prevPo['clientId'] : '');
+                $newAk = isset($input['payos']['apiKey']) ? clean_str($input['payos']['apiKey'], 160) : (isset($prevPo['apiKey']) ? $prevPo['apiKey'] : '');
+                $newCk = isset($input['payos']['checksumKey']) ? clean_str($input['payos']['checksumKey'], 160) : (isset($prevPo['checksumKey']) ? $prevPo['checksumKey'] : '');
                 $store['settings']['payos'] = [
-                    'enabled' => !empty($input['payos']['enabled']),
-                    'clientId' => isset($input['payos']['clientId']) ? clean_str($input['payos']['clientId'], 120) : (isset($prevPo['clientId']) ? $prevPo['clientId'] : ''),
-                    'apiKey' => isset($input['payos']['apiKey']) ? clean_str($input['payos']['apiKey'], 160) : (isset($prevPo['apiKey']) ? $prevPo['apiKey'] : ''),
-                    'checksumKey' => isset($input['payos']['checksumKey']) ? clean_str($input['payos']['checksumKey'], 160) : (isset($prevPo['checksumKey']) ? $prevPo['checksumKey'] : '')
+                    'enabled' => ($newCid !== '' && $newAk !== '' && $newCk !== ''),
+                    'clientId' => $newCid,
+                    'apiKey' => $newAk,
+                    'checksumKey' => $newCk
                 ];
             }
             if (isset($input['bank']) && is_array($input['bank'])) {
@@ -1589,16 +1644,17 @@ switch ($action) {
                 return ['_code' => 502, 'ok' => false, 'error' => isset($probe['error']) ? $probe['error'] : 'Không kết nối được tới máy chủ PayOS'];
             }
             $b = $probe['body'];
+            $poCode = isset($b['code']) ? (string)$b['code'] : '';
             if (isset($probe['httpCode']) && ($probe['httpCode'] === 401 || $probe['httpCode'] === 403)) {
                 return ['_code' => 400, 'ok' => false, 'error' => 'Client ID hoặc API Key không chính xác trên PayOS'];
             }
-            if (isset($b['code']) && in_array((string)$b['code'], ['401', '403', '20'], true) && stripos(isset($b['desc']) ? $b['desc'] : '', 'key') !== false) {
-                return ['_code' => 400, 'ok' => false, 'error' => 'PayOS từ chối khóa xác thực: ' . (isset($b['desc']) ? $b['desc'] : '')];
+            if (!in_array($poCode, ['00', '101'], true)) {
+                return ['_code' => 400, 'ok' => false, 'error' => 'PayOS từ chối xác thực (' . $poCode . '): ' . (isset($b['desc']) ? $b['desc'] : 'Khóa không hợp lệ')];
             }
             $sampleSig = substr(hash_hmac('sha256', 'amount=10000&cancelUrl=https://gocytuong.vn&description=GYT&orderCode=1&returnUrl=https://gocytuong.vn', $ck), 0, 16);
             return [
                 'ok' => true,
-                'message' => 'Kết nối api-merchant.payos.vn thông suốt • Chữ ký HMAC-SHA256 hợp lệ (' . $sampleSig . '...)'
+                'message' => 'Đã kết nối api-merchant.payos.vn thành công • Client ID & API Key hợp lệ • HMAC-SHA256 (' . $sampleSig . '...)'
             ];
         }, false);
         $code = isset($res['_code']) ? $res['_code'] : 200;

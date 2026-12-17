@@ -16,6 +16,8 @@
   let ORDER_SEARCH_Q = "";
   let PROD_FILTER_CAT = "all";
   let PROD_SEARCH_Q = "";
+  let PAYOS_PROBE_STATUS = null; // null | { ok: boolean, message: string } | "checking"
+  let PAYOS_AUTO_PROBED_KEY = "";
 
   // Single 16px Lucide icon set, 1.5 stroke
   const ICONS = {
@@ -39,7 +41,7 @@
   const NAV_ITEMS = [
     { id: "overview", group: 1, label: "Tổng quan", title: "Bàn điều hành xưởng in", sub: "Dòng tiền thực thu, đối soát VietQR và hiệu suất kho bản vẽ" },
     { id: "orders", group: 1, label: "Đơn đặt mẫu", title: "Đơn đặt mẫu", sub: "Đối soát chuyển khoản VietQR, cấp mã PIN mở khóa và giao tệp" },
-    { id: "wallets", group: 1, label: "Ví B2B & thành viên", title: "Ví xưởng in & thành viên", sub: "Duyệt lệnh nạp ví chiết khấu và quản lý tài khoản đối tác" },
+    { id: "wallets", group: 1, label: "Ví & thành viên", title: "Ví tài khoản & thành viên", sub: "Theo dõi lệnh nạp ví qua PayOS và quản lý tài khoản thành viên" },
     { id: "products", group: 2, label: "Kho bản vẽ & tệp giao", title: "Kho bản vẽ & tệp giao", sub: "Quản lý danh mục 300 DPI, giá phân tầng và đường dẫn Canva / PSD gốc" },
     { id: "payments", group: 2, label: "PayOS, VietQR & ưu đãi", title: "Cổng PayOS, VietQR & mã ưu đãi", sub: "Cấu hình 3 khóa PayOS tự động, tài khoản VietQR, Webhook và điều kiện giảm giá" },
     { id: "feedback", group: 2, label: "Đánh giá & hỗ trợ", title: "Đánh giá & phiếu hỗ trợ", sub: "Kiểm duyệt nhận xét khách hàng và xử lý yêu cầu kỹ thuật in ấn" },
@@ -405,9 +407,9 @@
           <div class="stat-delta"><span class="pos">${completionPct}%</span> trên tổng ${orders.length} đơn phát sinh</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Số dư ví B2B lưu hành</div>
+          <div class="stat-label">Số dư ví lưu hành</div>
           <div class="stat-figure">${fmtMoney(totalWalletFloat)}</div>
-          <div class="stat-delta">${users.length} xưởng in • Đã tiêu qua ví ${fmtMoney(walletOrderVolume)}</div>
+          <div class="stat-delta">${users.length} thành viên • Đã tiêu qua ví ${fmtMoney(walletOrderVolume)}</div>
         </div>
       </div>
 
@@ -512,7 +514,7 @@
                 `).join("")}
                 ${pendingTopups.map((t) => `
                   <tr>
-                    <td><span class="status-inline"><span class="dot pending"></span>Nạp ví B2B</span></td>
+                    <td><span class="status-inline"><span class="dot pending"></span>Nạp ví</span></td>
                     <td>
                       <div class="mono" style="font-weight:500;">${esc(t.topupCode)}</div>
                       <div class="mono" style="font-size:12px;color:var(--adm-muted);">${esc(t.memo)}${t.transferRef ? " • " + esc(t.transferRef) : ""}</div>
@@ -679,7 +681,7 @@
   }
 
   // =========================================================================
-  // PANE 3: WALLET TOP-UPS & B2B MEMBERS
+  // PANE 3: WALLET TOP-UPS & MEMBERS
   // =========================================================================
   window.adminTopupAct = async function (topupCode, subAction) {
     const res = await window.GY_BACKEND.call("admin_topup_action", { topupCode, subAction }, ADM_STATE.token);
@@ -796,8 +798,8 @@
       <div class="panel-card">
         <div class="panel-head">
           <div>
-            <h2 class="panel-title">Lệnh nạp ví xưởng in</h2>
-            <p class="panel-sub">Tự động tính mức thưởng nạp B2B (+10% đến +20%) khi duyệt giao dịch</p>
+            <h2 class="panel-title">Lệnh nạp ví qua PayOS</h2>
+            <p class="panel-sub">Tự động cộng đúng số tiền nạp 1:1 vào ví tài khoản ngay khi giao dịch PayOS hoàn tất</p>
           </div>
         </div>
         ${!topups.length ? `<div class="empty-block">Chưa phát sinh yêu cầu nạp ví nào</div>` : `
@@ -1272,48 +1274,66 @@
     if (btnEl) btnEl.textContent = nextType === "password" ? "Hiện" : "Ẩn";
   };
 
+  async function runPayosProbe(payosPayload, silentToast) {
+    PAYOS_PROBE_STATUS = "checking";
+    if (ACTIVE_PANE === "payments" && DASH) renderPaymentsPane();
+    const res = await window.GY_BACKEND.call("admin_test_payos", { payos: payosPayload }, ADM_STATE.token);
+    if (res && res.ok) {
+      PAYOS_PROBE_STATUS = { ok: true, message: res.message || "Đã kết nối PayOS thành công" };
+      if (!silentToast) toast(PAYOS_PROBE_STATUS.message);
+    } else {
+      PAYOS_PROBE_STATUS = { ok: false, message: (res && res.error) || "Kết nối PayOS chưa hợp lệ" };
+      if (!silentToast) toast(PAYOS_PROBE_STATUS.message);
+    }
+    if (ACTIVE_PANE === "payments" && DASH) renderPaymentsPane();
+    return res;
+  }
+
   window.savePayosSettings = async function (e) {
     e.preventDefault();
-    const payos = {
-      enabled: document.getElementById("poEnabled").checked,
-      clientId: document.getElementById("poClientId").value.trim(),
-      apiKey: document.getElementById("poApiKey").value.trim(),
-      checksumKey: document.getElementById("poChecksumKey").value.trim()
-    };
-    if (payos.enabled && (!payos.clientId || !payos.apiKey || !payos.checksumKey)) {
-      toast("Vui lòng điền đủ Client ID, API Key và Checksum Key trước khi bật PayOS");
+    const clientId = document.getElementById("poClientId").value.trim();
+    const apiKey = document.getElementById("poApiKey").value.trim();
+    const checksumKey = document.getElementById("poChecksumKey").value.trim();
+    if (!clientId || !apiKey || !checksumKey) {
+      toast("Vui lòng điền đủ Client ID, API Key và Checksum Key trước khi lưu");
       return;
     }
+    const payos = { enabled: true, clientId, apiKey, checksumKey };
+    PAYOS_AUTO_PROBED_KEY = `${clientId}:${apiKey.slice(-6)}`;
     const res = await window.GY_BACKEND.call("admin_save_settings", { payos }, ADM_STATE.token);
     if (res && res.ok) {
       await refreshDashboard();
-      toast(payos.enabled ? "Đã lưu và kích hoạt cổng thanh toán PayOS" : "Đã lưu thông tin khóa PayOS");
+      await runPayosProbe(payos, false);
     } else {
       toast((res && res.error) || "Không thể lưu khóa PayOS");
     }
   };
 
   window.testPayosConnection = async function () {
-    const payos = {
-      enabled: document.getElementById("poEnabled").checked,
-      clientId: document.getElementById("poClientId").value.trim(),
-      apiKey: document.getElementById("poApiKey").value.trim(),
-      checksumKey: document.getElementById("poChecksumKey").value.trim()
-    };
-    const res = await window.GY_BACKEND.call("admin_test_payos", { payos }, ADM_STATE.token);
-    if (res && res.ok) {
-      toast(res.message || "Kết nối PayOS hợp lệ");
-    } else {
-      toast((res && res.error) || "Kiểm tra khóa PayOS không thành công");
+    const clientId = document.getElementById("poClientId").value.trim();
+    const apiKey = document.getElementById("poApiKey").value.trim();
+    const checksumKey = document.getElementById("poChecksumKey").value.trim();
+    if (!clientId || !apiKey || !checksumKey) {
+      toast("Vui lòng nhập đủ 3 khóa PayOS trước khi kiểm tra kết nối");
+      return;
+    }
+    PAYOS_AUTO_PROBED_KEY = `${clientId}:${apiKey.slice(-6)}`;
+    const payos = { enabled: true, clientId, apiKey, checksumKey };
+    const probeRes = await runPayosProbe(payos, false);
+    if (probeRes && probeRes.ok && (!DASH.settings.payos || !DASH.settings.payos.enabled || DASH.settings.payos.clientId !== clientId)) {
+      await window.GY_BACKEND.call("admin_save_settings", { payos }, ADM_STATE.token);
+      await refreshDashboard();
     }
   };
 
   window.clearPayosKeys = async function () {
+    PAYOS_PROBE_STATUS = null;
+    PAYOS_AUTO_PROBED_KEY = "";
     const payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
     const res = await window.GY_BACKEND.call("admin_save_settings", { payos }, ADM_STATE.token);
     if (res && res.ok) {
       await refreshDashboard();
-      toast("Đã xóa bộ khóa PayOS và quay về VietQR tiêu chuẩn");
+      toast("Đã ngắt kết nối và xóa bộ khóa PayOS");
     }
   };
 
@@ -1371,7 +1391,23 @@
     const st = DASH.settings || {};
     const po = st.payos || {};
     const hasPoKeys = !!(po.clientId && po.apiKey && po.checksumKey);
-    const isPoActive = !!(po.enabled && hasPoKeys);
+    const isPoActive = hasPoKeys && po.enabled !== false;
+    const keyFingerprint = hasPoKeys ? `${po.clientId}:${po.apiKey.slice(-6)}` : "";
+    if (hasPoKeys && PAYOS_AUTO_PROBED_KEY !== keyFingerprint && PAYOS_PROBE_STATUS !== "checking") {
+      PAYOS_AUTO_PROBED_KEY = keyFingerprint;
+      setTimeout(() => runPayosProbe({ enabled: true, clientId: po.clientId, apiKey: po.apiKey, checksumKey: po.checksumKey }, true), 0);
+    }
+
+    let poDot = isPoActive ? "paid" : (hasPoKeys ? "pending" : "");
+    let poStatusText = isPoActive ? "Tự động kết nối PayOS" : "Chưa gắn đủ 3 khóa";
+    if (PAYOS_PROBE_STATUS === "checking") {
+      poDot = "pending";
+      poStatusText = "Đang kiểm tra kết nối PayOS...";
+    } else if (PAYOS_PROBE_STATUS && typeof PAYOS_PROBE_STATUS === "object") {
+      poDot = PAYOS_PROBE_STATUS.ok ? "paid" : "rejected";
+      poStatusText = PAYOS_PROBE_STATUS.ok ? "Đã kết nối api-merchant.payos.vn" : "Khóa PayOS chưa hợp lệ";
+    }
+
     const bank = st.bank || {};
     const coupons = st.coupons || {};
     const previewQr = window.GY_BACKEND.buildVietQrUrl(bank, 99000, "GYT QR-MAU300");
@@ -1384,20 +1420,23 @@
         <div class="panel-head">
           <div>
             <h2 class="panel-title">Cổng thanh toán tự động PayOS</h2>
-            <p class="panel-sub">Lấy bộ 3 khóa Kênh thanh toán tại my.payos.vn để tự tạo tài khoản ảo định danh từng đơn và mở khóa tệp trong 2 giây</p>
+            <p class="panel-sub">Nhập đủ 3 khóa từ my.payos.vn để tự động kết nối và mở khóa đơn hàng lẫn nạp ví 1:1</p>
           </div>
           <span class="status-inline">
-            <span class="dot ${isPoActive ? "paid" : (hasPoKeys ? "pending" : "")}"></span>
-            <span>${isPoActive ? "Đang hoạt động" : (hasPoKeys ? "Đã lưu khóa (đang tắt)" : "Chưa gắn khóa")}</span>
+            <span class="dot ${poDot}"></span>
+            <span>${esc(poStatusText)}</span>
           </span>
         </div>
 
         <form onsubmit="savePayosSettings(event)">
           <div style="background:var(--adm-raised);border-radius:8px;padding:12px 14px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;cursor:pointer;">
-              <input type="checkbox" id="poEnabled" ${po.enabled ? "checked" : ""} />
-              Kích hoạt cổng PayOS cho đơn mua lẻ và lệnh nạp ví B2B
-            </label>
+            <span style="font-size:13px;color:var(--adm-ink-2);font-weight:500;">
+              ${PAYOS_PROBE_STATUS && typeof PAYOS_PROBE_STATUS === "object"
+                ? esc(PAYOS_PROBE_STATUS.message)
+                : (isPoActive
+                  ? "Tự động kích hoạt PayOS cho toàn bộ giao dịch mua mẫu và nạp ví trên trang bán"
+                  : "Hệ thống sẽ tự kích hoạt PayOS ngay khi lưu đủ Client ID, API Key và Checksum Key")}
+            </span>
             <span class="mono" style="font-size:11.5px;color:var(--adm-muted);">api-merchant.payos.vn/v2</span>
           </div>
 
@@ -1434,10 +1473,10 @@
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="submit" class="ctrl-btn primary">Lưu khóa PayOS</button>
-              <button type="button" class="ctrl-btn" onclick="testPayosConnection()">Kiểm tra chữ ký &amp; kết nối</button>
+              <button type="submit" class="ctrl-btn primary">Lưu &amp; tự kết nối PayOS</button>
+              <button type="button" class="ctrl-btn" onclick="testPayosConnection()">Kiểm tra kết nối ngay</button>
             </div>
-            ${hasPoKeys ? `<button type="button" class="ctrl-btn sm ghost danger-text" onclick="clearPayosKeys()">Xóa bộ khóa</button>` : ""}
+            ${hasPoKeys ? `<button type="button" class="ctrl-btn sm ghost danger-text" onclick="clearPayosKeys()">Ngắt kết nối &amp; xóa khóa</button>` : ""}
           </div>
         </form>
       </div>

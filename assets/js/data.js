@@ -26,10 +26,10 @@ window.GY_CONFIG = {
     "B2B15": { percent: 15, minOrder: 200000, firstOrderOnly: false, active: true, label: "Giảm 15% đơn B2B/Combo từ 200.000đ" }
   },
   topupTiers: [
-    { amount: 100000, bonusPercent: 0, label: "Nạp cơ bản" },
-    { amount: 200000, bonusPercent: 10, label: "Tặng +10% B2B" },
-    { amount: 500000, bonusPercent: 15, label: "Tặng +15% Xưởng in" },
-    { amount: 1000000, bonusPercent: 20, label: "Tặng +20% Studio VIP" }
+    { amount: 50000, bonusPercent: 0, label: "Nạp 50.000 đ" },
+    { amount: 100000, bonusPercent: 0, label: "Nạp 100.000 đ" },
+    { amount: 200000, bonusPercent: 0, label: "Nạp 200.000 đ" },
+    { amount: 500000, bonusPercent: 0, label: "Nạp 500.000 đ" }
   ]
 };
 

@@ -157,7 +157,126 @@
 
   function isPayosReady(settings) {
     const p = settings && settings.payos;
-    return !!(p && p.enabled && p.clientId && p.apiKey && p.checksumKey);
+    const hasKeys = !!(p && p.clientId && p.apiKey && p.checksumKey);
+    return hasKeys && (p.enabled !== false);
+  }
+
+  function resolveClientIndexUrl(inputOriginUrl) {
+    let raw = String(inputOriginUrl || "").trim();
+    if (!raw && typeof window !== "undefined" && window.location && /^https?:/i.test(window.location.href)) {
+      raw = window.location.href;
+    }
+    if (!raw || !/^https?:/i.test(raw)) {
+      return "https://gocytuong.vn/index.html";
+    }
+    try {
+      const u = new URL(raw);
+      let p = u.pathname || "/";
+      if (!p.endsWith("/") && !/\.[a-z0-9]+$/i.test(p)) {
+        p += "/";
+      }
+      u.pathname = p;
+      u.search = "";
+      u.hash = "";
+      return new URL("index.html", u.href).href;
+    } catch (_) {
+      return "https://gocytuong.vn/index.html";
+    }
+  }
+
+  async function payosCreateLinkLocal(payosCfg, orderInt, amount, description, returnUrl, cancelUrl) {
+    const amt = Math.round(Number(amount) || 0);
+    const oid = Math.round(Number(orderInt) || 0);
+    const descClean = String(description || ("GYT " + oid)).replace(/[^A-Za-z0-9 ]/g, "").slice(0, 25);
+    const signStr = `amount=${amt}&cancelUrl=${cancelUrl}&description=${descClean}&orderCode=${oid}&returnUrl=${returnUrl}`;
+    const signature = await hmacSha256Hex(signStr, payosCfg.checksumKey.trim());
+
+    try {
+      const poResp = await fetch("https://api-merchant.payos.vn/v2/payment-requests", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-id": payosCfg.clientId.trim(),
+          "x-api-key": payosCfg.apiKey.trim()
+        },
+        body: JSON.stringify({
+          orderCode: oid,
+          amount: amt,
+          description: descClean,
+          cancelUrl,
+          returnUrl,
+          expiredAt: Math.floor(nowMs() / 1000) + 1800,
+          signature
+        })
+      });
+      const poJson = await poResp.json();
+      if (!poJson || poJson.code !== "00" || !poJson.data) {
+        return { ok: false, error: (poJson && poJson.desc) ? `${poJson.desc} (code ${poJson.code || "?"})` : "PayOS từ chối tạo mã thanh toán" };
+      }
+      const d = poJson.data;
+      const qrImageUrl = d.accountNumber
+        ? `https://img.vietqr.io/image/${encodeURIComponent(d.bin || "970422")}-${encodeURIComponent(d.accountNumber)}-compact2.png?amount=${amt}&addInfo=${encodeURIComponent(d.description || descClean)}&accountName=${encodeURIComponent(d.accountName || "")}`
+        : "";
+      return {
+        ok: true,
+        data: {
+          orderInt: oid,
+          paymentLinkId: d.paymentLinkId || "",
+          checkoutUrl: d.checkoutUrl || "",
+          qrCodeRaw: d.qrCode || "",
+          qrImageUrl,
+          bin: d.bin || "970422",
+          accountNumber: d.accountNumber || "",
+          accountName: d.accountName || "",
+          description: d.description || descClean,
+          amount: amt
+        }
+      };
+    } catch (err) {
+      return { ok: false, error: "Không kết nối được tới máy chủ PayOS: " + (err && err.message ? err.message : "Network error") };
+    }
+  }
+
+  async function payosFetchStatusLocal(payosCfg, orderInt) {
+    if (!orderInt || !payosCfg || !payosCfg.clientId || !payosCfg.apiKey) return null;
+    try {
+      const resp = await fetch(`https://api-merchant.payos.vn/v2/payment-requests/${encodeURIComponent(orderInt)}`, {
+        method: "GET",
+        headers: {
+          "x-client-id": payosCfg.clientId.trim(),
+          "x-api-key": payosCfg.apiKey.trim()
+        }
+      });
+      const data = await resp.json();
+      if (data && data.code === "00" && data.data && data.data.status) {
+        return String(data.data.status).toUpperCase();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function payosSyncPendingTopupsLocal(db, username) {
+    if (!isPayosReady(db.settings)) return false;
+    let changed = false;
+    for (const tp of (db.topups || [])) {
+      if (tp.status === "pending" && tp.username === username && tp.payosOrderInt) {
+        const remoteSt = await payosFetchStatusLocal(db.settings.payos, tp.payosOrderInt);
+        if (remoteSt === "PAID") {
+          tp.status = "approved";
+          tp.approvedAt = new Date(nowMs()).toISOString();
+          tp.approvedBy = "payos_api_poll";
+          if (db.users[username]) {
+            db.users[username].balance = (Number(db.users[username].balance) || 0) + (Number(tp.credit) || 0);
+          }
+          changed = true;
+        } else if (remoteSt === "CANCELLED" || remoteSt === "EXPIRED") {
+          tp.status = "rejected";
+          changed = true;
+        }
+      }
+    }
+    if (changed) saveLocalDb(db);
+    return changed;
   }
 
   async function createDefaultLocalDb() {
@@ -201,10 +320,10 @@
           B2B15: { percent: 15, minOrder: 200000, firstOrderOnly: false, active: true, label: "Giảm 15% đơn B2B/Combo từ 200.000đ" }
         })),
         topupTiers: JSON.parse(JSON.stringify(cfg.topupTiers || [
-          { amount: 100000, bonusPercent: 0, label: "Nạp cơ bản" },
-          { amount: 200000, bonusPercent: 10, label: "Tặng +10% B2B" },
-          { amount: 500000, bonusPercent: 15, label: "Tặng +15% Xưởng in" },
-          { amount: 1000000, bonusPercent: 20, label: "Tặng +20% Studio VIP" }
+          { amount: 50000, bonusPercent: 0, label: "Nạp 50.000 đ" },
+          { amount: 100000, bonusPercent: 0, label: "Nạp 100.000 đ" },
+          { amount: 200000, bonusPercent: 0, label: "Nạp 200.000 đ" },
+          { amount: 500000, bonusPercent: 0, label: "Nạp 500.000 đ" }
         ]))
       },
       productOverrides: {},
@@ -215,8 +334,8 @@
           date: formatVnDateTime(tOrd1),
           createdAt: new Date(tOrd1).toISOString(),
           status: "pending",
-          method: "VietQR Chuyển khoản",
-          paymentChannel: "guest_qr",
+          method: "PayOS",
+          paymentChannel: "payos",
           username: null,
           customerName: "Chị Minh Thư",
           customerContact: "0908412689",
@@ -236,7 +355,7 @@
           date: formatVnDateTime(tOrd2),
           createdAt: new Date(tOrd2).toISOString(),
           status: "paid",
-          method: "Ví thành viên B2B",
+          method: "Ví tài khoản",
           paymentChannel: "wallet",
           username: "xuongin_quanghuy",
           customerName: "Xưởng In Quang Huy",
@@ -257,8 +376,8 @@
           date: formatVnDateTime(tOrd3),
           createdAt: new Date(tOrd3).toISOString(),
           status: "paid",
-          method: "VietQR Chuyển khoản",
-          paymentChannel: "guest_qr",
+          method: "PayOS",
+          paymentChannel: "payos",
           username: null,
           customerName: "Chị Lan Phương",
           customerContact: "0937625140",
@@ -281,8 +400,8 @@
           date: formatVnDateTime(tTp1),
           createdAt: new Date(tTp1).toISOString(),
           paid: 200000,
-          bonusPercent: 10,
-          credit: 220000,
+          bonusPercent: 0,
+          credit: 200000,
           memo: "NAPVI TP-9C2F18",
           transferRef: "VCB.9182734",
           status: "pending"
@@ -293,8 +412,8 @@
           date: formatVnDateTime(tTp2),
           createdAt: new Date(tTp2).toISOString(),
           paid: 500000,
-          bonusPercent: 15,
-          credit: 575000,
+          bonusPercent: 0,
+          credit: 500000,
           memo: "NAPVI TP-4E1A07",
           transferRef: "MB.6629104",
           status: "approved"
@@ -334,6 +453,7 @@
   }
 
   async function loadLocalDb() {
+    const cfg = window.GY_CONFIG || {};
     try {
       const raw = localStorage.getItem(SHARED_DB_KEY);
       if (raw) {
@@ -342,11 +462,24 @@
           if (!parsed.settings.payos) {
             parsed.settings.payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
           }
-          // Always normalize display dates from authoritative ISO createdAt in GMT+7
-          (parsed.orders || []).forEach((o) => { if (o.createdAt) o.date = formatVnDateTime(o.createdAt); });
+          // Auto-enable PayOS if all 3 keys were already entered on Admin
+          const po = parsed.settings.payos;
+          if (po.clientId && po.apiKey && po.checksumKey && !po.enabled) {
+            po.enabled = true;
+          }
+          // Migrate old B2B labels & topup tiers to standard wallet
+          if (cfg && cfg.topupTiers) parsed.settings.topupTiers = JSON.parse(JSON.stringify(cfg.topupTiers));
+          Object.values(parsed.users || {}).forEach((u) => {
+            if (u && /B2B/i.test(String(u.roleName || ""))) u.roleName = "Ví tài khoản";
+          });
+          (parsed.orders || []).forEach((o) => {
+            if (o.method === "Ví thành viên B2B") o.method = "Ví tài khoản";
+            if (o.createdAt) o.date = formatVnDateTime(o.createdAt);
+          });
           (parsed.topups || []).forEach((t) => { if (t.createdAt) t.date = formatVnDateTime(t.createdAt); });
           (parsed.contacts || []).forEach((c) => { if (c.createdAt) c.date = formatVnDateTime(c.createdAt, false); });
           parsed.reviews = hydrateReviewsDates(parsed.reviews || []);
+          saveLocalDb(parsed);
           return parsed;
         }
       }
@@ -360,6 +493,8 @@
         if (oldDb && oldDb.settings) {
           fresh.settings = Object.assign({}, fresh.settings, oldDb.settings);
           if (!fresh.settings.payos) fresh.settings.payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
+          const lpo = fresh.settings.payos;
+          if (lpo.clientId && lpo.apiKey && lpo.checksumKey) lpo.enabled = true;
         }
         if (oldDb && oldDb.productOverrides) fresh.productOverrides = oldDb.productOverrides;
         if (oldDb && Array.isArray(oldDb.deletedProducts)) fresh.deletedProducts = oldDb.deletedProducts;
@@ -514,10 +649,12 @@
         if (u.locked) return { ok: false, error: "Tài khoản đang tạm khóa. Vui lòng liên hệ Zalo hỗ trợ." };
         if ((await sha256Salted(pass)) !== u.passHash) return { ok: false, error: "Mật khẩu chưa chính xác." };
 
+        await payosSyncPendingTopupsLocal(db, username);
+        const uNow = db.users[username];
         const orders = db.orders.filter((o) => o.username === username).map((o) => formatOrderForClient(o, db.productOverrides));
         const topups = db.topups.filter((t) => t.username === username);
         const tk = await issueLocalToken(username, "user", secret);
-        return { ok: true, token: tk, user: { username, balance: Number(u.balance) || 0, orders, topups } };
+        return { ok: true, token: tk, user: { username, balance: Number(uNow.balance) || 0, orders, topups } };
       }
 
       case "auth_reset_password": {
@@ -541,6 +678,7 @@
           return { ok: false, error: "Phiên đăng nhập đã hết hạn." };
         }
         const u = db.users[claims.sub];
+        await payosSyncPendingTopupsLocal(db, u.username);
         const orders = db.orders.filter((o) => o.username === u.username).map((o) => formatOrderForClient(o, db.productOverrides));
         const topups = db.topups.filter((t) => t.username === u.username);
         return { ok: true, user: { username: u.username, balance: Number(u.balance) || 0, orders, topups } };
@@ -600,14 +738,14 @@
           status = "paid";
           methodLabel = "Tải thử miễn phí 0đ";
         } else if (method === "wallet") {
-          if (!username) return { ok: false, error: "Vui lòng đăng nhập tài khoản để thanh toán bằng Ví B2B." };
+          if (!username) return { ok: false, error: "Vui lòng đăng nhập tài khoản để thanh toán bằng Ví." };
           const u = db.users[username];
           if (u.locked) return { ok: false, error: "Tài khoản đang tạm khóa." };
-          if (Number(u.balance) < finalTotal) return { ok: false, error: "Số dư Ví B2B không đủ để thanh toán đơn hàng này." };
+          if (Number(u.balance) < finalTotal) return { ok: false, error: "Số dư Ví không đủ để thanh toán đơn hàng này." };
           u.balance = Number(u.balance) - finalTotal;
           orderCode = "WL-" + suffix;
           status = "paid";
-          methodLabel = "Ví thành viên B2B";
+          methodLabel = "Ví tài khoản";
           if (!customerContact) customerContact = username;
         } else {
           if (!customerContact && !username) {
@@ -619,56 +757,24 @@
             return { ok: true, order: formatOrderForClient(dup, db.productOverrides) };
           }
           status = "pending";
-          methodLabel = isPayosReady(db.settings) ? "PayOS VietQR Tự động" : "VietQR Chuyển khoản";
+          methodLabel = "PayOS";
         }
 
         let payosOrderInt = null;
         let payosData = null;
-        if (status === "pending" && method === "guest_qr" && isPayosReady(db.settings)) {
+        if (status === "pending" && method !== "wallet") {
+          if (!isPayosReady(db.settings)) {
+            return { ok: false, error: "Cổng PayOS chưa được gắn đủ 3 khóa (Client ID, API Key, Checksum Key) trong trang Admin." };
+          }
           payosOrderInt = Number(String(nowMs()).slice(-5) + String(Math.floor(1000 + Math.random() * 9000)));
-          const descClean = ("GYT " + payosOrderInt).slice(0, 25);
-          const baseOrigin = (window.location && window.location.href) ? window.location.href.replace(/\/[^/]*$/, "") : "https://gocytuong.vn";
-          const retUrl = `${baseOrigin}/index.html?payos=return&order=${encodeURIComponent(orderCode)}`;
-          const canUrl = `${baseOrigin}/index.html?payos=cancel&order=${encodeURIComponent(orderCode)}`;
-          const signStr = `amount=${finalTotal}&cancelUrl=${canUrl}&description=${descClean}&orderCode=${payosOrderInt}&returnUrl=${retUrl}`;
-          const signature = await hmacSha256Hex(signStr, db.settings.payos.checksumKey.trim());
-          try {
-            const poResp = await fetch("https://api-merchant.payos.vn/v2/payment-requests", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-client-id": db.settings.payos.clientId.trim(),
-                "x-api-key": db.settings.payos.apiKey.trim()
-              },
-              body: JSON.stringify({
-                orderCode: payosOrderInt,
-                amount: finalTotal,
-                description: descClean,
-                cancelUrl: canUrl,
-                returnUrl: retUrl,
-                expiredAt: Math.floor(nowMs() / 1000) + 1800,
-                signature
-              })
-            });
-            const poJson = await poResp.json();
-            if (poJson && poJson.code === "00" && poJson.data) {
-              const d = poJson.data;
-              const qrImageUrl = d.accountNumber
-                ? `https://img.vietqr.io/image/${encodeURIComponent(d.bin || "970422")}-${encodeURIComponent(d.accountNumber)}-compact2.png?amount=${finalTotal}&addInfo=${encodeURIComponent(d.description || descClean)}&accountName=${encodeURIComponent(d.accountName || "")}`
-                : "";
-              payosData = {
-                orderInt: payosOrderInt,
-                paymentLinkId: d.paymentLinkId || "",
-                checkoutUrl: d.checkoutUrl || "",
-                qrImageUrl,
-                bin: d.bin || "970422",
-                accountNumber: d.accountNumber || "",
-                accountName: d.accountName || "",
-                description: d.description || descClean,
-                amount: finalTotal
-              };
-            }
-          } catch (_) {}
+          const baseIndexUrl = resolveClientIndexUrl(input.clientOriginUrl);
+          const retUrl = `${baseIndexUrl}?payos=return&order=${encodeURIComponent(orderCode)}`;
+          const canUrl = `${baseIndexUrl}?payos=cancel&order=${encodeURIComponent(orderCode)}`;
+          const poRes = await payosCreateLinkLocal(db.settings.payos, payosOrderInt, finalTotal, "GYT " + payosOrderInt, retUrl, canUrl);
+          if (!poRes.ok || !poRes.data) {
+            return { ok: false, error: "PayOS lỗi: " + (poRes.error || "Không tạo được mã thanh toán") };
+          }
+          payosData = poRes.data;
         }
 
         const order = {
@@ -712,6 +818,17 @@
           o.approvedAt = nowIso();
           o.approvedBy = "activation_pin";
           saveLocalDb(db);
+        } else if (o.status === "pending" && o.payosOrderInt && isPayosReady(db.settings)) {
+          const remoteSt = await payosFetchStatusLocal(db.settings.payos, o.payosOrderInt);
+          if (remoteSt === "PAID") {
+            o.status = "paid";
+            o.approvedAt = nowIso();
+            o.approvedBy = "payos_api_poll";
+            saveLocalDb(db);
+          } else if (remoteSt === "CANCELLED" || remoteSt === "EXPIRED") {
+            o.status = "rejected";
+            saveLocalDb(db);
+          }
         }
         return { ok: true, order: formatOrderForClient(o, db.productOverrides) };
       }
@@ -733,27 +850,49 @@
         const username = claims.sub;
         const paid = Number(input.amount || input.paid || 0);
         if (paid < 10000) return { ok: false, error: "Mức nạp tối thiểu là 10.000 đ." };
+        if (!isPayosReady(db.settings)) {
+          return { ok: false, error: "Cổng PayOS chưa được gắn đủ 3 khóa trong trang Admin." };
+        }
 
-        let bonusPercent = 0;
-        (db.settings.topupTiers || []).forEach((t) => {
-          if (paid >= Number(t.amount) && Number(t.bonusPercent) >= bonusPercent) bonusPercent = Number(t.bonusPercent);
-        });
-        const credit = paid + Math.round(paid * bonusPercent / 100);
         const topupCode = (input.topupCode && /^TP-[A-Z0-9]{5,10}$/.test(input.topupCode)) ? input.topupCode : ("TP-" + randHex(6));
+        const payosOrderInt = Number(String(nowMs()).slice(-5) + String(Math.floor(1000 + Math.random() * 9000)));
+        const baseIndexUrl = resolveClientIndexUrl(input.clientOriginUrl);
+        const retUrl = `${baseIndexUrl}?payos=topup_return&topup=${encodeURIComponent(topupCode)}`;
+        const canUrl = `${baseIndexUrl}?payos=topup_cancel&topup=${encodeURIComponent(topupCode)}`;
+        const poRes = await payosCreateLinkLocal(db.settings.payos, payosOrderInt, paid, "NAPVI " + payosOrderInt, retUrl, canUrl);
+        if (!poRes.ok || !poRes.data) {
+          return { ok: false, error: "PayOS lỗi: " + (poRes.error || "Không tạo được mã nạp ví") };
+        }
+
         const tp = {
           topupCode,
+          payosOrderInt,
+          payos: poRes.data,
           username,
           date: nowVi(),
           createdAt: nowIso(),
           paid,
-          bonusPercent,
-          credit,
-          memo: "NAPVI " + topupCode,
+          bonusPercent: 0,
+          credit: paid,
+          memo: poRes.data.description,
           transferRef: String(input.transferRef || "").trim(),
           status: "pending"
         };
         db.topups.unshift(tp);
         saveLocalDb(db);
+        return { ok: true, topup: tp, balance: db.users[username].balance };
+      }
+
+      case "check_topup": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "user" || !db.users[claims.sub]) {
+          return { ok: false, error: "Vui lòng đăng nhập lại." };
+        }
+        const username = claims.sub;
+        await payosSyncPendingTopupsLocal(db, username);
+        const topupCode = String(input.topupCode || "").trim().toUpperCase();
+        const tp = db.topups.find((x) => String(x.topupCode).toUpperCase() === topupCode && x.username === username);
+        if (!tp) return { ok: false, error: "Không tìm thấy lệnh nạp ví." };
         return { ok: true, topup: tp, balance: db.users[username].balance };
       }
 
@@ -1026,11 +1165,14 @@
         if (input.webhookSecret) db.settings.webhookSecret = input.webhookSecret;
         if (input.payos && typeof input.payos === "object") {
           const prev = db.settings.payos || {};
+          const newCid = input.payos.clientId != null ? String(input.payos.clientId).trim() : (prev.clientId || "");
+          const newAk = input.payos.apiKey != null ? String(input.payos.apiKey).trim() : (prev.apiKey || "");
+          const newCk = input.payos.checksumKey != null ? String(input.payos.checksumKey).trim() : (prev.checksumKey || "");
           db.settings.payos = {
-            enabled: !!input.payos.enabled,
-            clientId: input.payos.clientId != null ? String(input.payos.clientId).trim() : (prev.clientId || ""),
-            apiKey: input.payos.apiKey != null ? String(input.payos.apiKey).trim() : (prev.apiKey || ""),
-            checksumKey: input.payos.checksumKey != null ? String(input.payos.checksumKey).trim() : (prev.checksumKey || "")
+            enabled: !!(newCid && newAk && newCk),
+            clientId: newCid,
+            apiKey: newAk,
+            checksumKey: newCk
           };
         }
         if (input.bank) db.settings.bank = input.bank;
@@ -1105,11 +1247,30 @@
         if (!cid || !ak || !ck) {
           return { ok: false, error: "Vui lòng nhập đủ cả 3 khóa: Client ID, API Key và Checksum Key" };
         }
-        const sampleSig = (await hmacSha256Hex("amount=10000&cancelUrl=https://gocytuong.vn&description=GYT&orderCode=1&returnUrl=https://gocytuong.vn", ck)).slice(0, 16);
-        return {
-          ok: true,
-          message: `Đã xác thực cấu trúc 3 khóa & tạo chữ ký HMAC-SHA256 (${sampleSig}...) • Đưa lên hosting PHP để chạy cURL trực tiếp tới PayOS`
-        };
+        try {
+          const probeRes = await fetch("https://api-merchant.payos.vn/v2/payment-requests/1", {
+            method: "GET",
+            headers: {
+              "x-client-id": cid,
+              "x-api-key": ak
+            }
+          });
+          const body = await probeRes.json();
+          const poCode = body && body.code != null ? String(body.code) : "";
+          if (probeRes.status === 401 || probeRes.status === 403 || !["00", "101"].includes(poCode)) {
+            return {
+              ok: false,
+              error: `PayOS từ chối xác thực (${poCode || probeRes.status}): ${(body && body.desc) || "Kiểm tra lại Client ID / API Key"}`
+            };
+          }
+          const sampleSig = (await hmacSha256Hex("amount=10000&cancelUrl=https://gocytuong.vn&description=GYT&orderCode=1&returnUrl=https://gocytuong.vn", ck)).slice(0, 16);
+          return {
+            ok: true,
+            message: `Đã kết nối api-merchant.payos.vn thành công • Client ID & API Key hợp lệ • HMAC (${sampleSig}...)`
+          };
+        } catch (err) {
+          return { ok: false, error: "Không gọi được PayOS từ trình duyệt: " + (err && err.message ? err.message : "Network error") };
+        }
       }
 
       default:

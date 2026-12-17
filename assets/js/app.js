@@ -36,7 +36,7 @@
 
   let CHECKOUT_ITEMS = [];
   let CHECKOUT_SOURCE = "cart"; // "cart" | "buy_now"
-  let CHECKOUT_METHOD = "guest_qr"; // "guest_qr" | "wallet"
+  let CHECKOUT_METHOD = "payos"; // "payos" | "wallet"
   let APPLIED_COUPON = "";
   let DRAFT_ORDER_CODE = "";
   let ACTIVE_SUBMITTED_ORDER = null;
@@ -45,6 +45,8 @@
   let ACTIVE_REVIEW_FILTER = 0;
   let TOPUP_SELECTED_AMOUNT = 200000;
   let DRAFT_TOPUP_CODE = "";
+  let ACTIVE_TOPUP_TX = null;
+  let TOPUP_POLL_TIMER = null;
   let AUTH_MODE = "login";
 
   function loadPrefs() {
@@ -119,6 +121,13 @@
     }
   }
 
+  function stopTopupPolling() {
+    if (TOPUP_POLL_TIMER) {
+      clearInterval(TOPUP_POLL_TIMER);
+      TOPUP_POLL_TIMER = null;
+    }
+  }
+
   function syncBodyModalLock() {
     const anyOpen = document.querySelector(".overlay.open, .drawer-overlay.open");
     document.body.classList.toggle("modal-open", !!anyOpen);
@@ -142,6 +151,9 @@
     }
     if (id === "checkoutModal") {
       stopOrderPolling();
+    }
+    if (id === "topupModal") {
+      stopTopupPolling();
     }
     syncBodyModalLock();
   };
@@ -518,7 +530,7 @@
       <p style="margin:0 0 12px;font-size:14px;color:var(--ink-2);">${esc(p.description)}</p>
       <div style="font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px;">
         <div><strong>Kích thước chuẩn in:</strong> ${esc(dim)} (${PREFS.unit === "m" ? esc(p.dimFt || "") : esc(p.dimM || "")})</div>
-        <div><strong>Thanh toán:</strong> VietQR tự động điền số tiền + nội dung hoặc trừ Ví B2B tức thì</div>
+        <div><strong>Thanh toán:</strong> Cổng thanh toán tự động PayOS hoặc trừ Ví tài khoản tức thì</div>
         <div><strong>Hỗ trợ kỹ thuật:</strong> Zalo 0336676216 (08:00 – 22:30)</div>
       </div>
     `;
@@ -735,7 +747,7 @@
     ACTIVE_SUBMITTED_ORDER = null;
     CHECKOUT_ITEMS = items;
     CHECKOUT_SOURCE = source; // "buy_now" preserves cart!
-    CHECKOUT_METHOD = PREFS.currentUserProfile ? "wallet" : "guest_qr";
+    CHECKOUT_METHOD = "payos";
     APPLIED_COUPON = pickDefaultCoupon();
     DRAFT_ORDER_CODE = "QR-" + window.GY_BACKEND.randHex(6);
     renderCheckoutModal();
@@ -812,73 +824,29 @@
     const discount = validCp ? Math.round(subtotal * Number(cp.percent) / 100) : 0;
     const finalTotal = Math.max(0, subtotal - discount);
 
-    const bank = getActiveBank();
-    const memo = `GYT ${DRAFT_ORDER_CODE}`;
-    const dynamicQrUrl = window.GY_BACKEND.buildVietQrUrl(bank, finalTotal, memo);
-    const fallbackQr = bank.qrImage || "assets/images/qr_mb_0336676216.png";
     const user = PREFS.currentUserProfile;
     const isPayosLive = !!RUNTIME_SETTINGS.payosEnabled;
+    const isPayosTab = CHECKOUT_METHOD !== "wallet";
 
-    const methodHtml = CHECKOUT_METHOD === "guest_qr" ? (isPayosLive ? `
+    const methodHtml = isPayosTab ? `
       <div class="field">
         <label for="guestContactInput">SĐT Zalo hoặc Email nhận bảo hành &amp; tra cứu đơn *</label>
         <input id="guestContactInput" type="text" required value="${esc(user ? user.username : PREFS.lastGuestContact)}" placeholder="Ví dụ: 0912345678 hoặc email@gmail.com" />
       </div>
-      <div class="info-panel" style="padding:14px;margin-bottom:10px;border-color:var(--teal);">
-        <div style="font-weight:700;color:var(--teal);font-size:13.5px;margin-bottom:4px;">⚡ Cổng thanh toán tự động PayOS 24/7</div>
-        <div style="font-size:12.5px;color:var(--ink-2);">Hệ thống sẽ khởi tạo mã QR tài khoản ảo định danh riêng cho đơn hàng của bạn và tự động mở khóa tệp ngay sau 2 giây khi chuyển khoản thành công.</div>
+      <div class="info-panel" style="padding:14px;margin-bottom:12px;border-color:${isPayosLive ? "var(--teal)" : "var(--accent)"};">
+        <div style="font-weight:700;color:${isPayosLive ? "var(--teal)" : "var(--accent)"};font-size:13.5px;margin-bottom:4px;">
+          ${isPayosLive ? "⚡ Cổng thanh toán tự động PayOS 24/7 — Đã kết nối" : "⚠ Cổng thanh toán PayOS chưa gắn đủ 3 khóa"}
+        </div>
+        <div style="font-size:12.5px;color:var(--ink-2);">
+          ${isPayosLive
+            ? "Hệ thống tự động tạo mã QR PayOS định danh riêng cho đơn hàng và mở khóa tệp tải về ngay sau 2 giây khi chuyển khoản thành công."
+            : "Vui lòng mở Trang Quản Trị (admin.html) → Cổng PayOS để gắn Client ID, API Key và Checksum Key trước khi thanh toán."}
+        </div>
       </div>
       <button type="button" class="btn btn-teal btn-block" id="btnSubmitQrOrder" onclick="submitGuestVietQrOrder()">
-        Tạo mã QR PayOS (${fmtMoney(finalTotal)}) →
+        Thanh toán qua PayOS (${fmtMoney(finalTotal)}) →
       </button>
-    ` : `
-      <div class="field">
-        <label for="guestContactInput">SĐT Zalo hoặc Email nhận bảo hành &amp; tra cứu đơn *</label>
-        <input id="guestContactInput" type="text" required value="${esc(user ? user.username : PREFS.lastGuestContact)}" placeholder="Ví dụ: 0912345678 hoặc email@gmail.com" />
-      </div>
-      <div class="qr-box">
-        <img src="${esc(dynamicQrUrl)}" alt="Mã VietQR tự động điền số tiền &amp; nội dung" onerror="this.onerror=null;this.src='${esc(fallbackQr)}'" />
-        <div style="font-size:11.5px;color:#0F766E;font-weight:700;">✓ Mã VietQR động — Quét bằng App Ngân hàng tự điền sẵn số tiền &amp; nội dung</div>
-        <div class="qr-meta-grid">
-          <div class="qr-meta-row">
-            <span>Ngân hàng</span>
-            <strong>${esc(bank.name)}</strong>
-          </div>
-          <div class="qr-meta-row">
-            <span>Chủ tài khoản</span>
-            <strong>${esc(bank.accountName)}</strong>
-          </div>
-          <div class="qr-meta-row">
-            <span>Số tài khoản</span>
-            <span class="qr-meta-val">
-              <strong>${esc(bank.accountNo)}</strong>
-              <button type="button" class="copy-chip" onclick="copyTransferField('${esc(bank.accountNo)}', 'STK')">Chép</button>
-            </span>
-          </div>
-          <div class="qr-meta-row">
-            <span>Số tiền cần CK</span>
-            <span class="qr-meta-val">
-              <strong class="price-num" style="color:var(--accent);">${fmtMoney(finalTotal)}</strong>
-              <button type="button" class="copy-chip" onclick="copyTransferField('${finalTotal}', 'số tiền')">Chép</button>
-            </span>
-          </div>
-          <div class="qr-meta-row">
-            <span>Nội dung CK chuẩn</span>
-            <span class="qr-meta-val">
-              <strong>${esc(memo)}</strong>
-              <button type="button" class="copy-chip" onclick="copyTransferField('${esc(memo)}', 'nội dung CK')">Chép</button>
-            </span>
-          </div>
-        </div>
-        <div class="field" style="width:100%;text-align:left;margin:4px 0;">
-          <label for="guestTransferRef" style="font-size:12px;">Mã tham chiếu GD ngân hàng / Tên người chuyển (tùy chọn)</label>
-          <input id="guestTransferRef" type="text" placeholder="Ví dụ: FT26351... hoặc Nguyễn Văn A" style="padding:8px 10px;font-size:13px;" />
-        </div>
-        <button type="button" class="btn btn-teal btn-block" id="btnSubmitQrOrder" onclick="submitGuestVietQrOrder()">
-          ✓ Tôi đã chuyển khoản VietQR — Gửi đối soát đơn
-        </button>
-      </div>
-    `) : (user ? `
+    ` : (user ? `
       <div class="info-panel" style="padding:14px;margin-bottom:12px;">
         <div class="summary-line">
           <span>Tài khoản ví:</span><strong>${esc(user.username)}</strong>
@@ -888,13 +856,13 @@
         </div>
       </div>
       ${Number(user.balance) >= finalTotal
-        ? `<button type="button" class="btn btn-primary btn-block" id="btnSubmitWalletOrder" onclick="submitWalletOrder()">✓ Trừ ${fmtMoney(finalTotal)} từ Ví B2B &amp; Mở khóa tệp ngay (24/7)</button>`
-        : `<div style="font-size:13px;color:var(--danger);margin-bottom:10px;">Số dư ví còn thiếu ${fmtMoney(finalTotal - Number(user.balance))}. Vui lòng nạp thêm vào ví (tặng tới +20%) hoặc chuyển sang tab Quét VietQR lẻ.</div>
-           <button type="button" class="btn btn-teal btn-block" onclick="closeModal('checkoutModal');openTopupModal()">+ Nạp tiền vào Ví B2B ngay</button>`
+        ? `<button type="button" class="btn btn-primary btn-block" id="btnSubmitWalletOrder" onclick="submitWalletOrder()">✓ Trừ ${fmtMoney(finalTotal)} từ Ví tài khoản &amp; Mở khóa tệp ngay (24/7)</button>`
+        : `<div style="font-size:13px;color:var(--danger);margin-bottom:10px;">Số dư ví còn thiếu ${fmtMoney(finalTotal - Number(user.balance))}. Vui lòng nạp thêm vào ví qua PayOS hoặc chuyển sang tab Thanh toán PayOS.</div>
+           <button type="button" class="btn btn-teal btn-block" onclick="closeModal('checkoutModal');openTopupModal()">+ Nạp tiền vào Ví ngay</button>`
       }
     ` : `
       <div class="info-panel" style="padding:16px;text-align:center;">
-        <p style="margin:0 0 12px;font-size:13.5px;">Đăng nhập tài khoản để thanh toán 1 chạm tức thì 24/7 bằng số dư Ví B2B (ưu đãi nạp tới +20%).</p>
+        <p style="margin:0 0 12px;font-size:13.5px;">Đăng nhập tài khoản để thanh toán 1 chạm tức thì 24/7 bằng số dư Ví tài khoản.</p>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('checkoutModal');openAccountModal('login')">Đăng nhập / Đăng ký tài khoản</button>
       </div>
     `);
@@ -922,8 +890,8 @@
       </div>
 
       <div class="tabs-bar">
-        <button type="button" class="tab-btn ${CHECKOUT_METHOD === "guest_qr" ? "active" : ""}" onclick="setCheckoutMethod('guest_qr')">Quét VietQR lẻ</button>
-        <button type="button" class="tab-btn ${CHECKOUT_METHOD === "wallet" ? "active" : ""}" onclick="setCheckoutMethod('wallet')">Trừ Ví B2B (Tức thì)</button>
+        <button type="button" class="tab-btn ${isPayosTab ? "active" : ""}" onclick="setCheckoutMethod('payos')">Thanh toán PayOS</button>
+        <button type="button" class="tab-btn ${!isPayosTab ? "active" : ""}" onclick="setCheckoutMethod('wallet')">Ví tài khoản (Tức thì)</button>
       </div>
 
       ${methodHtml}
@@ -946,9 +914,7 @@
 
   window.submitGuestVietQrOrder = async function () {
     const contactEl = document.getElementById("guestContactInput");
-    const refEl = document.getElementById("guestTransferRef");
     const contact = (contactEl ? contactEl.value : "").trim();
-    const transferRef = (refEl ? refEl.value : "").trim();
 
     if (contact.length < 5) {
       toast("Vui lòng nhập SĐT Zalo hoặc Email hợp lệ để bảo hành & nhận link tải!");
@@ -966,16 +932,16 @@
       orderCode: DRAFT_ORDER_CODE,
       items: CHECKOUT_ITEMS,
       coupon: APPLIED_COUPON,
-      method: "guest_qr",
+      method: "payos",
       customerContact: contact,
-      transferRef,
-      clientOriginUrl: window.location.href.replace(/[?#].*$/, "").replace(/\/[^/]*$/, "")
+      transferRef: "",
+      clientOriginUrl: window.location.href
     }, PREFS.userToken);
 
     if (btn) btn.disabled = false;
 
     if (!res || !res.ok) {
-      toast((res && res.error) || "Không thể tạo đơn hàng, vui lòng kiểm tra lại.");
+      toast((res && res.error) || "Không thể kết nối cổng PayOS, vui lòng kiểm tra lại cấu hình.");
       return;
     }
 
@@ -989,7 +955,7 @@
       toast(`Thanh toán thành công đơn #${res.order.orderCode}! Chọn tệp bên dưới để tải ngay.`);
     } else {
       startOrderPolling(res.order.orderCode);
-      toast(`Đã ghi nhận đơn #${res.order.orderCode}! Hệ thống đang chờ đối soát VietQR.`);
+      toast(`Đã tạo mã QR PayOS cho đơn #${res.order.orderCode}! Quét QR để mở khóa tệp tự động.`);
     }
   };
 
@@ -1229,12 +1195,12 @@
       body.innerHTML = `
         <div class="info-panel" style="padding:16px;margin-bottom:14px;">
           <div class="summary-line"><span>Tài khoản / SĐT:</span><strong>${esc(u.username)}</strong></div>
-          <div class="summary-line"><span>Số dư Ví B2B:</span><strong class="price-num" style="color:var(--teal);">${fmtMoney(u.balance)}</strong></div>
+          <div class="summary-line"><span>Số dư Ví:</span><strong class="price-num" style="color:var(--teal);">${fmtMoney(u.balance)}</strong></div>
           <div class="summary-line"><span>Đơn hàng trong tài khoản:</span><strong>${(u.orders || []).length} đơn</strong></div>
-          ${pendingTopups.length ? `<div class="summary-line" style="color:var(--accent);font-size:12.5px;"><span>Lệnh nạp ví chờ duyệt:</span><strong>${pendingTopups.length} lệnh</strong></div>` : ""}
+          ${pendingTopups.length ? `<div class="summary-line" style="color:var(--accent);font-size:12.5px;"><span>Lệnh nạp ví chờ thanh toán:</span><strong>${pendingTopups.length} lệnh</strong></div>` : ""}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
-          <button type="button" class="btn btn-teal" onclick="closeModal('accountModal');openTopupModal()">+ Nạp ví (+20%)</button>
+          <button type="button" class="btn btn-teal" onclick="closeModal('accountModal');openTopupModal()">+ Nạp ví qua PayOS</button>
           <button type="button" class="btn btn-secondary" onclick="closeModal('accountModal');openLibraryModal()">Kho Đã Mua</button>
         </div>
         <button type="button" class="btn btn-ghost btn-block" onclick="logoutUser()">Đăng xuất tài khoản</button>
@@ -1242,7 +1208,7 @@
       return;
     }
 
-    document.getElementById("accountModalTitle").textContent = "Tài khoản thành viên & Ví B2B";
+    document.getElementById("accountModalTitle").textContent = "Tài khoản & Ví";
     body.innerHTML = `
       <div class="tabs-bar">
         <button type="button" class="tab-btn ${AUTH_MODE === "login" ? "active" : ""}" onclick="setAuthMode('login')">Đăng nhập</button>
@@ -1282,7 +1248,7 @@
               <input id="authPin" type="text" required minlength="4" maxlength="12" placeholder="Ví dụ: 2468 (dùng khi cần lấy lại mật khẩu)" />
             </div>
           ` : ""}
-          <button type="submit" class="btn btn-primary btn-block">${AUTH_MODE === "login" ? "Đăng nhập ngay" : "Tạo tài khoản &amp; Ví B2B"}</button>
+          <button type="submit" class="btn btn-primary btn-block">${AUTH_MODE === "login" ? "Đăng nhập ngay" : "Tạo tài khoản &amp; Ví"}</button>
         </form>
       `}
     `;
@@ -1346,20 +1312,29 @@
     toast("Đã đăng xuất khỏi tài khoản ví.");
   };
 
-  // Wallet Top-Up Modal (Dynamic VietQR + Pending Approval / Auto-Webhook)
+  // Wallet Top-Up Modal (PayOS + 1:1 Standard Wallet)
   window.openWalletAction = function () {
     if (!PREFS.currentUserProfile) {
       openAccountModal("login");
-      toast("Vui lòng đăng nhập hoặc đăng ký để nạp tiền vào Ví B2B!");
+      toast("Vui lòng đăng nhập hoặc đăng ký để nạp tiền vào Ví!");
       return;
     }
     openTopupModal();
   };
 
   window.openTopupModal = function () {
+    stopTopupPolling();
+    ACTIVE_TOPUP_TX = null;
     DRAFT_TOPUP_CODE = "TP-" + window.GY_BACKEND.randHex(6);
     renderTopupModal();
     openModal("topupModal");
+  };
+
+  window.resetTopupDraft = function () {
+    stopTopupPolling();
+    ACTIVE_TOPUP_TX = null;
+    DRAFT_TOPUP_CODE = "TP-" + window.GY_BACKEND.randHex(6);
+    renderTopupModal();
   };
 
   window.selectTopupTier = function (amt) {
@@ -1367,19 +1342,123 @@
     renderTopupModal();
   };
 
+  function startTopupPolling(topupCode) {
+    stopTopupPolling();
+    TOPUP_POLL_TIMER = setInterval(async () => {
+      if (!ACTIVE_TOPUP_TX || ACTIVE_TOPUP_TX.topupCode !== topupCode || !PREFS.userToken) {
+        stopTopupPolling();
+        return;
+      }
+      const res = await window.GY_BACKEND.call("check_topup", { topupCode }, PREFS.userToken);
+      if (res && res.ok && res.topup) {
+        if (res.topup.status !== ACTIVE_TOPUP_TX.status) {
+          ACTIVE_TOPUP_TX = res.topup;
+          await syncUserSession();
+          renderTopupModal();
+          if (res.topup.status === "approved") {
+            stopTopupPolling();
+            toast(`🎉 Nạp ví PayOS thành công +${fmtMoney(res.topup.credit)}!`);
+          } else if (res.topup.status === "rejected") {
+            stopTopupPolling();
+            toast(`Giao dịch nạp ví #${topupCode} đã hết hạn hoặc bị hủy.`);
+          }
+        }
+      }
+    }, 3000);
+  }
+
+  window.refreshPendingTopupNow = async function (topupCode) {
+    if (!PREFS.userToken) return;
+    const res = await window.GY_BACKEND.call("check_topup", { topupCode }, PREFS.userToken);
+    if (res && res.ok && res.topup) {
+      ACTIVE_TOPUP_TX = res.topup;
+      await syncUserSession();
+      renderTopupModal();
+      if (res.topup.status === "approved") {
+        stopTopupPolling();
+        toast(`🎉 Nạp ví thành công +${fmtMoney(res.topup.credit)}!`);
+      } else {
+        toast(`Lệnh #${topupCode} đang chờ PayOS xác nhận thanh toán.`);
+      }
+    }
+  };
+
   function renderTopupModal() {
     const u = PREFS.currentUserProfile;
     if (!u) return;
-    const tiers = getActiveTopupTiers();
-    const tier = tiers.find((t) => Number(t.amount) === Number(TOPUP_SELECTED_AMOUNT)) || tiers[1] || tiers[0];
-    const bonus = Math.round(Number(tier.amount) * Number(tier.bonusPercent) / 100);
-    const totalCredit = Number(tier.amount) + bonus;
-    const bank = getActiveBank();
-    const memo = `NAPVI ${DRAFT_TOPUP_CODE}`;
-    const dynamicQrUrl = window.GY_BACKEND.buildVietQrUrl(bank, tier.amount, memo);
-    const fallbackQr = bank.qrImage || "assets/images/qr_mb_0336676216.png";
-    const isDemoAuto = RUNTIME_SETTINGS.paymentMode === "demo_auto";
 
+    if (ACTIVE_TOPUP_TX) {
+      const tp = ACTIVE_TOPUP_TX;
+      const po = tp.payos || null;
+      if (tp.status === "approved") {
+        document.getElementById("topupBody").innerHTML = `
+          <div style="background:var(--teal-soft);border:1px solid var(--teal);padding:16px;border-radius:12px;margin-bottom:14px;">
+            <div style="font-weight:800;color:var(--teal);font-size:15px;">✓ Nạp tiền vào Ví thành công (#${esc(tp.topupCode)})</div>
+            <div style="font-size:13px;color:var(--ink-2);margin-top:6px;">
+              Đã cộng <strong class="price-num" style="color:var(--teal);">+${fmtMoney(tp.credit)}</strong> vào tài khoản <strong>${esc(u.username)}</strong>.<br/>
+              Số dư hiện tại: <strong class="price-num">${fmtMoney(u.balance)}</strong>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-secondary" style="flex:1;" onclick="resetTopupDraft()">Nạp thêm</button>
+            <button type="button" class="btn btn-primary" style="flex:1;" onclick="closeModal('topupModal')">Hoàn tất</button>
+          </div>
+        `;
+        return;
+      }
+
+      document.getElementById("topupBody").innerHTML = `
+        <div style="background:var(--accent-soft);border:1px solid var(--accent);padding:14px;border-radius:12px;margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="color:var(--accent);font-size:15px;">⏳ Đang chờ thanh toán PayOS — #${esc(tp.topupCode)}</strong>
+            <button type="button" class="copy-chip" onclick="copyTransferField('${esc(tp.topupCode)}', 'Mã nạp')">Chép mã</button>
+          </div>
+          <div style="font-size:12.5px;color:var(--ink-2);margin-top:6px;">
+            Số tiền nạp ví: <strong class="price-num">${fmtMoney(tp.paid)}</strong> • Tự động cộng ví sau 2 giây khi chuyển khoản thành công.
+          </div>
+        </div>
+        ${po ? `
+          <div class="qr-box" style="margin-bottom:12px;">
+            ${po.qrImageUrl ? `<img src="${esc(po.qrImageUrl)}" alt="Mã QR PayOS nạp ví" />` : ""}
+            <div class="qr-meta-grid">
+              <div class="qr-meta-row"><span>Chủ tài khoản</span><strong>${esc(po.accountName || "")}</strong></div>
+              <div class="qr-meta-row">
+                <span>STK định danh PayOS</span>
+                <span class="qr-meta-val">
+                  <strong>${esc(po.accountNumber || "")}</strong>
+                  <button type="button" class="copy-chip" onclick="copyTransferField('${esc(po.accountNumber || "")}', 'STK PayOS')">Chép</button>
+                </span>
+              </div>
+              <div class="qr-meta-row">
+                <span>Số tiền</span>
+                <span class="qr-meta-val">
+                  <strong class="price-num" style="color:var(--accent);">${fmtMoney(tp.paid)}</strong>
+                  <button type="button" class="copy-chip" onclick="copyTransferField('${tp.paid}', 'số tiền')">Chép</button>
+                </span>
+              </div>
+              <div class="qr-meta-row">
+                <span>Nội dung CK</span>
+                <span class="qr-meta-val">
+                  <strong>${esc(po.description || tp.memo)}</strong>
+                  <button type="button" class="copy-chip" onclick="copyTransferField('${esc(po.description || tp.memo)}', 'nội dung nạp ví')">Chép</button>
+                </span>
+              </div>
+            </div>
+            ${po.checkoutUrl ? `<a class="btn btn-teal btn-sm btn-block" href="${esc(po.checkoutUrl)}" target="_blank" rel="noopener">↗ Mở cổng thanh toán PayOS trực tiếp</a>` : ""}
+          </div>
+        ` : ""}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="refreshPendingTopupNow('${esc(tp.topupCode)}')">🔄 Kiểm tra ngay</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetTopupDraft()">← Chọn mức nạp khác</button>
+        </div>
+      `;
+      return;
+    }
+
+    const tiers = getActiveTopupTiers();
+    const tier = tiers.find((t) => Number(t.amount) === Number(TOPUP_SELECTED_AMOUNT)) || tiers[1] || tiers[0] || { amount: 100000, label: "Nạp tiêu chuẩn" };
+    const totalCredit = Number(tier.amount);
+    const isPayosLive = !!RUNTIME_SETTINGS.payosEnabled;
     const recentTopups = (u.topups || []).slice(0, 3);
 
     document.getElementById("topupBody").innerHTML = `
@@ -1387,48 +1466,27 @@
         ${tiers.map((t) => `
           <button type="button" class="tier-opt ${Number(t.amount) === Number(tier.amount) ? "selected" : ""}" onclick="selectTopupTier(${Number(t.amount)})">
             <strong class="price-num">${fmtMoney(t.amount)}</strong>
-            <small style="color:var(--teal);font-weight:700;">${esc(t.label)}</small>
+            <small style="color:var(--teal);font-weight:700;">${esc(t.label || "Nạp PayOS 1:1")}</small>
           </button>
         `).join("")}
       </div>
       <div style="background:var(--surface-soft);padding:10px 14px;border-radius:10px;margin-bottom:14px;">
-        <div class="summary-line"><span>Số tiền chuyển khoản:</span><strong class="price-num">${fmtMoney(tier.amount)}</strong></div>
-        <div class="summary-line" style="color:var(--teal);"><span>Thưởng nạp ví B2B (+${tier.bonusPercent}%):</span><strong class="price-num">+${fmtMoney(bonus)}</strong></div>
+        <div class="summary-line"><span>Số tiền thanh toán PayOS:</span><strong class="price-num">${fmtMoney(tier.amount)}</strong></div>
         <div class="summary-line total"><span>Thực cộng vào ví:</span><span class="price-num" style="color:var(--accent);">${fmtMoney(totalCredit)}</span></div>
       </div>
-      <div class="qr-box">
-        <img src="${esc(dynamicQrUrl)}" alt="Mã VietQR Nạp Ví B2B" onerror="this.onerror=null;this.src='${esc(fallbackQr)}'" />
-        <div style="font-size:11.5px;color:#0F766E;font-weight:700;">✓ Mã VietQR động tự điền ${fmtMoney(tier.amount)} &amp; nội dung ${esc(memo)}</div>
-        <div class="qr-meta-grid">
-          <div class="qr-meta-row"><span>Ngân hàng</span><strong>${esc(bank.name)}</strong></div>
-          <div class="qr-meta-row"><span>Chủ tài khoản</span><strong>${esc(bank.accountName)}</strong></div>
-          <div class="qr-meta-row">
-            <span>Số tài khoản</span>
-            <span class="qr-meta-val">
-              <strong>${esc(bank.accountNo)}</strong>
-              <button type="button" class="copy-chip" onclick="copyTransferField('${esc(bank.accountNo)}', 'STK')">Chép</button>
-            </span>
-          </div>
-          <div class="qr-meta-row">
-            <span>Số tiền</span>
-            <span class="qr-meta-val">
-              <strong class="price-num" style="color:var(--accent);">${fmtMoney(tier.amount)}</strong>
-              <button type="button" class="copy-chip" onclick="copyTransferField('${tier.amount}', 'số tiền')">Chép</button>
-            </span>
-          </div>
-          <div class="qr-meta-row">
-            <span>Nội dung CK</span>
-            <span class="qr-meta-val">
-              <strong>${esc(memo)}</strong>
-              <button type="button" class="copy-chip" onclick="copyTransferField('${esc(memo)}', 'nội dung nạp ví')">Chép</button>
-            </span>
-          </div>
+      <div class="info-panel" style="padding:14px;margin-bottom:12px;border-color:${isPayosLive ? "var(--teal)" : "var(--accent)"};">
+        <div style="font-weight:700;color:${isPayosLive ? "var(--teal)" : "var(--accent)"};font-size:13.5px;margin-bottom:4px;">
+          ${isPayosLive ? "⚡ Nạp ví tự động qua cổng PayOS 24/7" : "⚠ Cổng PayOS chưa gắn đủ 3 khóa trong Admin"}
         </div>
-        <input id="topupTransferRef" type="text" placeholder="Mã giao dịch ngân hàng (tùy chọn)" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;" />
-        <button type="button" class="btn btn-teal btn-block" id="btnSubmitTopup" onclick="submitTopupRequest(${Number(tier.amount)})">
-          ✓ Đã chuyển khoản — Gửi yêu cầu cộng ví (+${fmtMoney(totalCredit)})
-        </button>
+        <div style="font-size:12.5px;color:var(--ink-2);">
+          ${isPayosLive
+            ? "Hệ thống tạo mã QR PayOS định danh và tự động cộng đúng số dư vào ví ngay sau khi chuyển khoản thành công."
+            : "Vui lòng cấu hình đủ Client ID, API Key và Checksum Key trong Trang Quản Trị trước khi nạp ví."}
+        </div>
       </div>
+      <button type="button" class="btn btn-teal btn-block" id="btnSubmitTopup" onclick="submitTopupRequest(${Number(tier.amount)})">
+        Thanh toán nạp ví qua PayOS (${fmtMoney(tier.amount)}) →
+      </button>
       ${recentTopups.length ? `
         <div style="margin-top:14px;font-size:12.5px;">
           <strong>Lịch sử nạp ví gần đây:</strong>
@@ -1436,7 +1494,7 @@
             <div class="summary-line" style="font-size:12px;border-bottom:1px dashed var(--border);">
               <span>#${esc(tp.topupCode)} • ${fmtMoney(tp.paid)} → +${fmtMoney(tp.credit)}</span>
               <span class="badge ${tp.status === "approved" ? "badge-teal" : (tp.status === "rejected" ? "badge-dark" : "badge-accent")}">
-                ${tp.status === "approved" ? "Đã cộng ví" : (tp.status === "rejected" ? "Từ chối" : "Chờ duyệt")}
+                ${tp.status === "approved" ? "Đã cộng ví" : (tp.status === "rejected" ? "Từ chối" : "Chờ PayOS")}
               </span>
             </div>
           `).join("")}
@@ -1447,28 +1505,29 @@
 
   window.submitTopupRequest = async function (amount) {
     const btn = document.getElementById("btnSubmitTopup");
-    const ref = (document.getElementById("topupTransferRef")?.value || "").trim();
     if (btn) btn.disabled = true;
 
     const res = await window.GY_BACKEND.call("create_topup", {
       topupCode: DRAFT_TOPUP_CODE,
       amount,
-      transferRef: ref
+      clientOriginUrl: window.location.href
     }, PREFS.userToken);
 
     if (btn) btn.disabled = false;
 
     if (!res || !res.ok) {
-      toast((res && res.error) || "Không thể gửi yêu cầu nạp ví.");
+      toast((res && res.error) || "Không thể tạo mã nạp ví PayOS.");
       return;
     }
 
+    ACTIVE_TOPUP_TX = res.topup;
     await syncUserSession();
-    closeModal("topupModal");
+    renderTopupModal();
     if (res.topup && res.topup.status === "approved") {
       toast(`Nạp ví thành công! Đã cộng ${fmtMoney(res.topup.credit)} vào ví của bạn.`);
-    } else {
-      toast(`Đã tạo lệnh nạp #${res.topup.topupCode}! Số dư sẽ tự động cập nhật ngay khi Admin / Webhook xác nhận.`);
+    } else if (res.topup) {
+      startTopupPolling(res.topup.topupCode);
+      toast(`Đã tạo mã QR PayOS #${res.topup.topupCode}! Quét mã để cộng số dư tự động.`);
     }
   };
 
@@ -1542,7 +1601,7 @@
     const body = document.getElementById("libraryBody");
     if (!orders.length) {
       body.innerHTML = lookupBar + `<div style="text-align:center;padding:24px 12px;">
-        <p style="color:var(--muted);margin:0 0 14px;">Chưa có đơn hàng lưu trên trình duyệt này. Bạn có thể nhập SĐT/Mã đơn ở ô trên để lấy lại file, tải thử 1 mẫu 0đ hoặc đăng nhập tài khoản Ví B2B!</p>
+        <p style="color:var(--muted);margin:0 0 14px;">Chưa có đơn hàng lưu trên trình duyệt này. Bạn có thể nhập SĐT/Mã đơn ở ô trên để lấy lại file, tải thử 1 mẫu 0đ hoặc đăng nhập tài khoản Ví!</p>
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
           <button type="button" class="btn btn-teal btn-sm" onclick="closeModal('libraryModal');jumpToCategory('free')">Tải mẫu thử miễn phí 0đ</button>
           ${!u ? `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('libraryModal');openAccountModal('login')">Đăng nhập tài khoản</button>` : ""}
@@ -1712,6 +1771,7 @@
     const sp = params.get("sp");
     const payosState = params.get("payos");
     const payosOrder = params.get("order");
+    const payosTopup = params.get("topup");
 
     if (tab && document.getElementById(`tab-${tab}`)) switchTab(tab, false);
     if (sp && getCatalog().some((p) => p.id === sp)) {
@@ -1729,6 +1789,20 @@
         renderCheckoutSubmittedView();
         openModal("checkoutModal");
         if (checkRes.order.status === "pending") startOrderPolling(checkRes.order.orderCode);
+      }
+    }
+    if (payosState && payosTopup && PREFS.userToken) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("payos");
+      cleanUrl.searchParams.delete("topup");
+      history.replaceState({}, "", cleanUrl.toString());
+      const topRes = await window.GY_BACKEND.call("check_topup", { topupCode: payosTopup }, PREFS.userToken);
+      if (topRes && topRes.ok && topRes.topup) {
+        ACTIVE_TOPUP_TX = topRes.topup;
+        await syncUserSession();
+        renderTopupModal();
+        openModal("topupModal");
+        if (topRes.topup.status === "pending") startTopupPolling(topRes.topup.topupCode);
       }
     }
 
