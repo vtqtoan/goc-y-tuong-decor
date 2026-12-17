@@ -18,6 +18,7 @@
   let PROD_SEARCH_Q = "";
   let PAYOS_PROBE_STATUS = null; // null | { ok: boolean, message: string } | "checking"
   let PAYOS_AUTO_PROBED_KEY = "";
+  let ADM_STORAGE_TIMER = null;
 
   // Single 16px Lucide icon set, 1.5 stroke
   const ICONS = {
@@ -1908,9 +1909,14 @@
     }
 
     window.addEventListener("storage", (ev) => {
-      if (ev.key === window.GY_BACKEND.SHARED_DB_KEY && ADM_STATE.token) {
-        refreshDashboard();
-      }
+      if (ev.key !== window.GY_BACKEND.SHARED_DB_KEY || ev.newValue === ev.oldValue || !ADM_STATE.token) return;
+      clearTimeout(ADM_STORAGE_TIMER);
+      ADM_STORAGE_TIMER = setTimeout(() => {
+        const ae = document.activeElement;
+        const activePaneEl = document.querySelector(".admin-pane.active");
+        const editingForm = ae && activePaneEl && activePaneEl.contains(ae) && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName);
+        if (!editingForm) refreshDashboard();
+      }, 300);
     });
 
     document.addEventListener("keydown", (ev) => {

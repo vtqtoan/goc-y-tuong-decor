@@ -102,7 +102,7 @@
     const baseNow = nowMs();
     return (reviews || []).map((r) => {
       const copy = Object.assign({}, r);
-      if (typeof copy.daysAgo === "number") {
+      if (!copy.createdAt && typeof copy.daysAgo === "number") {
         const ts = baseNow - copy.daysAgo * 86400 * 1000;
         copy.createdAt = new Date(ts).toISOString();
         copy.date = formatVnDate(ts);
@@ -264,18 +264,25 @@
   function isPayosTimedOut(rec) {
     if (!rec || rec.status !== "pending") return false;
     const po = rec.payos;
-    const expMs = po && po.expiredAtUnix
+    let expMs = po && po.expiredAtUnix
       ? Number(po.expiredAtUnix) * 1000
-      : (po && po.expiresAt ? Date.parse(po.expiresAt) : 0);
+      : (po && po.expiresAt ? (Date.parse(po.expiresAt) || 0) : 0);
+    if (!expMs && (po || rec.paymentChannel === "payos" || rec.method === "PayOS") && rec.createdAt) {
+      const cMs = Date.parse(rec.createdAt) || 0;
+      if (cMs > 0) expMs = cMs + 15 * 60 * 1000;
+    }
     return !!(expMs && nowMs() >= expMs);
   }
 
   async function payosSyncPendingTopupsLocal(db, username) {
-    if (!isPayosReady(db.settings)) return false;
+    const poReady = isPayosReady(db.settings);
     let changed = false;
     for (const tp of (db.topups || [])) {
-      if (tp.status === "pending" && tp.username === username && tp.payosOrderInt) {
-        const remoteSt = await payosFetchStatusLocal(db.settings.payos, tp.payosOrderInt);
+      if (tp.status === "pending" && tp.username === username) {
+        let remoteSt = null;
+        if (poReady && tp.payosOrderInt) {
+          remoteSt = await payosFetchStatusLocal(db.settings.payos, tp.payosOrderInt);
+        }
         if (remoteSt === "PAID") {
           tp.status = "approved";
           tp.approvedAt = new Date(nowMs()).toISOString();
@@ -475,27 +482,54 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.admin && parsed.settings) {
+          let dbDirty = false;
           if (!parsed.settings.payos) {
             parsed.settings.payos = { enabled: false, clientId: "", apiKey: "", checksumKey: "" };
+            dbDirty = true;
           }
           // Auto-enable PayOS if all 3 keys were already entered on Admin
           const po = parsed.settings.payos;
           if (po.clientId && po.apiKey && po.checksumKey && !po.enabled) {
             po.enabled = true;
+            dbDirty = true;
           }
-          // Migrate old B2B labels & topup tiers to standard wallet
-          if (cfg && cfg.topupTiers) parsed.settings.topupTiers = JSON.parse(JSON.stringify(cfg.topupTiers));
+          // Migrate old B2B labels & topup tiers to standard wallet only when changed
+          if (cfg && cfg.topupTiers) {
+            const nextTiersJson = JSON.stringify(cfg.topupTiers);
+            if (JSON.stringify(parsed.settings.topupTiers || []) !== nextTiersJson) {
+              parsed.settings.topupTiers = JSON.parse(nextTiersJson);
+              dbDirty = true;
+            }
+          }
           Object.values(parsed.users || {}).forEach((u) => {
-            if (u && /B2B/i.test(String(u.roleName || ""))) u.roleName = "Ví tài khoản";
+            if (u && /B2B/i.test(String(u.roleName || ""))) {
+              u.roleName = "Ví tài khoản";
+              dbDirty = true;
+            }
           });
           (parsed.orders || []).forEach((o) => {
-            if (o.method === "Ví thành viên B2B") o.method = "Ví tài khoản";
-            if (o.createdAt) o.date = formatVnDateTime(o.createdAt);
+            if (o.method === "Ví thành viên B2B") { o.method = "Ví tài khoản"; dbDirty = true; }
+            if (o.createdAt) {
+              const nd = formatVnDateTime(o.createdAt);
+              if (o.date !== nd) { o.date = nd; dbDirty = true; }
+            }
           });
-          (parsed.topups || []).forEach((t) => { if (t.createdAt) t.date = formatVnDateTime(t.createdAt); });
-          (parsed.contacts || []).forEach((c) => { if (c.createdAt) c.date = formatVnDateTime(c.createdAt, false); });
+          (parsed.topups || []).forEach((t) => {
+            if (t.createdAt) {
+              const nd = formatVnDateTime(t.createdAt);
+              if (t.date !== nd) { t.date = nd; dbDirty = true; }
+            }
+          });
+          (parsed.contacts || []).forEach((c) => {
+            if (c.createdAt) {
+              const nd = formatVnDateTime(c.createdAt, false);
+              if (c.date !== nd) { c.date = nd; dbDirty = true; }
+            }
+          });
+          const beforeRev = JSON.stringify(parsed.reviews || []);
           parsed.reviews = hydrateReviewsDates(parsed.reviews || []);
-          saveLocalDb(parsed);
+          if (JSON.stringify(parsed.reviews) !== beforeRev) dbDirty = true;
+          if (dbDirty) saveLocalDb(parsed);
           return parsed;
         }
       }
@@ -522,7 +556,9 @@
 
   function saveLocalDb(db) {
     try {
-      localStorage.setItem(SHARED_DB_KEY, JSON.stringify(db));
+      const nextJson = JSON.stringify(db);
+      if (localStorage.getItem(SHARED_DB_KEY) === nextJson) return;
+      localStorage.setItem(SHARED_DB_KEY, nextJson);
     } catch (_) {}
   }
 
@@ -834,8 +870,11 @@
           o.approvedAt = nowIso();
           o.approvedBy = "activation_pin";
           saveLocalDb(db);
-        } else if (o.status === "pending" && o.payosOrderInt && isPayosReady(db.settings)) {
-          const remoteSt = await payosFetchStatusLocal(db.settings.payos, o.payosOrderInt);
+        } else if (o.status === "pending") {
+          let remoteSt = null;
+          if (o.payosOrderInt && isPayosReady(db.settings)) {
+            remoteSt = await payosFetchStatusLocal(db.settings.payos, o.payosOrderInt);
+          }
           if (remoteSt === "PAID") {
             o.status = "paid";
             o.approvedAt = nowIso();

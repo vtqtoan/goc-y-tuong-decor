@@ -48,6 +48,9 @@
   let ACTIVE_TOPUP_TX = null;
   let TOPUP_POLL_TIMER = null;
   let COUNTDOWN_TIMER = null;
+  let STORAGE_SYNC_TIMER = null;
+  let PUBLIC_SYNC_INFLIGHT = false;
+  const EXPIRED_SYNCED_CODES = new Set();
   let AUTH_MODE = "login";
 
   function loadPrefs() {
@@ -166,12 +169,13 @@
       if (remain <= 0) {
         el.textContent = "Đã hết hạn (15:00)";
         if (pill) pill.classList.add("is-urgent");
-        if (!el.dataset.expiredTriggered) {
-          el.dataset.expiredTriggered = "1";
-          const kind = el.getAttribute("data-kind");
-          const code = el.getAttribute("data-code");
-          if (kind === "order" && code) window.refreshPendingOrderNow(code);
-          if (kind === "topup" && code) window.refreshPendingTopupNow(code);
+        const kind = el.getAttribute("data-kind") || "";
+        const code = el.getAttribute("data-code") || "";
+        const syncKey = `${kind}:${code}`;
+        if (code && !EXPIRED_SYNCED_CODES.has(syncKey)) {
+          EXPIRED_SYNCED_CODES.add(syncKey);
+          if (kind === "order") window.refreshPendingOrderNow(code);
+          if (kind === "topup") window.refreshPendingTopupNow(code);
         }
       } else {
         el.textContent = `Còn ${formatCountdownMmSs(remain)} • Giới hạn 15 phút`;
@@ -1103,6 +1107,9 @@
   window.resetCheckoutDraft = function () {
     stopOrderPolling();
     stopCountdownLoop();
+    if (ACTIVE_SUBMITTED_ORDER && ACTIVE_SUBMITTED_ORDER.orderCode) {
+      EXPIRED_SYNCED_CODES.delete(`order:${ACTIVE_SUBMITTED_ORDER.orderCode}`);
+    }
     if ((!CHECKOUT_ITEMS || !CHECKOUT_ITEMS.length) && ACTIVE_SUBMITTED_ORDER && Array.isArray(ACTIVE_SUBMITTED_ORDER.items)) {
       CHECKOUT_ITEMS = ACTIVE_SUBMITTED_ORDER.items.map((x) => Object.assign({}, x));
     }
@@ -1425,6 +1432,10 @@
 
   window.resetTopupDraft = function () {
     stopTopupPolling();
+    stopCountdownLoop();
+    if (ACTIVE_TOPUP_TX && ACTIVE_TOPUP_TX.topupCode) {
+      EXPIRED_SYNCED_CODES.delete(`topup:${ACTIVE_TOPUP_TX.topupCode}`);
+    }
     ACTIVE_TOPUP_TX = null;
     DRAFT_TOPUP_CODE = "TP-" + window.GY_BACKEND.randHex(6);
     renderTopupModal();
@@ -1916,14 +1927,22 @@
       }
     }
 
-    // React instantly when Admin approves order / edits catalog in sibling tab
-    window.addEventListener("storage", async (ev) => {
-      if (ev.key === window.GY_BACKEND.SHARED_DB_KEY) {
-        await syncPublicState();
-        if (ACTIVE_SUBMITTED_ORDER && document.getElementById("checkoutModal").classList.contains("open")) {
-          window.refreshPendingOrderNow(ACTIVE_SUBMITTED_ORDER.orderCode);
+    // React cleanly when Admin updates data in sibling tab (debounced + no duplicate writes)
+    window.addEventListener("storage", (ev) => {
+      if (ev.key !== window.GY_BACKEND.SHARED_DB_KEY || ev.newValue === ev.oldValue) return;
+      clearTimeout(STORAGE_SYNC_TIMER);
+      STORAGE_SYNC_TIMER = setTimeout(async () => {
+        if (PUBLIC_SYNC_INFLIGHT) return;
+        PUBLIC_SYNC_INFLIGHT = true;
+        try {
+          await syncPublicState();
+          if (ACTIVE_SUBMITTED_ORDER && ACTIVE_SUBMITTED_ORDER.status === "pending" && document.getElementById("checkoutModal").classList.contains("open")) {
+            await window.refreshPendingOrderNow(ACTIVE_SUBMITTED_ORDER.orderCode);
+          }
+        } finally {
+          PUBLIC_SYNC_INFLIGHT = false;
         }
-      }
+      }, 250);
     });
 
     document.addEventListener("keydown", (ev) => {
