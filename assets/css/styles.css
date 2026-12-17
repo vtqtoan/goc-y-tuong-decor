@@ -77,8 +77,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+html.modal-open,
 body.modal-open {
-  overflow: hidden;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+body.modal-open .site-header {
+  backdrop-filter: none;
+  background: var(--surface);
 }
 
 img {
@@ -158,6 +165,12 @@ a {
 
 .promo-copy-btn:hover {
   background: rgba(255, 255, 255, 0.26);
+}
+
+#liveStoreClock {
+  display: inline-block;
+  min-width: 252px;
+  text-align: center;
 }
 
 .site-header {
@@ -1204,6 +1217,9 @@ a {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 .overlay.open {
@@ -1223,6 +1239,7 @@ a {
   box-shadow: var(--shadow-lg);
   transform: translateZ(0);
   contain: layout paint;
+  touch-action: pan-y;
 }
 
 .modal-box.sm {
@@ -1261,6 +1278,7 @@ a {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .detail-grid {

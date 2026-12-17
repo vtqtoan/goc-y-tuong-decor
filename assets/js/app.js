@@ -213,6 +213,7 @@
 
   function syncBodyModalLock() {
     const anyOpen = document.querySelector(".overlay.open, .drawer-overlay.open");
+    document.documentElement.classList.toggle("modal-open", !!anyOpen);
     document.body.classList.toggle("modal-open", !!anyOpen);
   }
 
@@ -1928,7 +1929,8 @@
     }
     const yrEl = document.getElementById("footerYear");
     if (yrEl) {
-      yrEl.textContent = String(window.GY_TIME.vnParts(window.GY_TIME.nowMs()).year);
+      const nextYear = String(window.GY_TIME.vnParts(window.GY_TIME.nowMs()).year);
+      if (yrEl.textContent !== nextYear) yrEl.textContent = nextYear;
     }
   }
 
