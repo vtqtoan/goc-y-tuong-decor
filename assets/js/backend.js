@@ -8,11 +8,53 @@
 (function () {
   const SHARED_DB_KEY = "gy_v22_shared_db";
   const LEGACY_DB_KEY = "gy_v21_shared_db";
+  const REMOTE_API_KEY = "gy_v28_remote_api";
   const VN_TZ_OFFSET_MS = 7 * 3600 * 1000; // Asia/Ho_Chi_Minh (UTC+7, no DST)
-  let ENGINE_MODE = "probing"; // "php" | "static"
+  let ENGINE_MODE = "probing"; // "remote" | "php" | "static"
+  let ACTIVE_API_ENDPOINT = "";
   let INIT_PROMISE = null;
   let CLOCK_OFFSET_MS = 0;
   let CLOCK_SYNCED = false;
+
+  function normalizeRemoteApiUrl(raw) {
+    const s = String(raw || "").trim().replace(/[?#].*$/, "").replace(/\/+$/, "");
+    if (!s || !/^https?:\/\//i.test(s)) return "";
+    return s;
+  }
+
+  function getConfiguredRemoteApiUrl() {
+    try {
+      if (typeof window !== "undefined" && window.location && window.location.search) {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.has("api")) {
+          const fromQuery = normalizeRemoteApiUrl(sp.get("api"));
+          if (fromQuery) localStorage.setItem(REMOTE_API_KEY, fromQuery);
+          else localStorage.removeItem(REMOTE_API_KEY);
+        }
+      }
+      const saved = normalizeRemoteApiUrl(localStorage.getItem(REMOTE_API_KEY));
+      if (saved) return saved;
+    } catch (_) {}
+    const cfgUrl = typeof window !== "undefined" && window.GY_CONFIG ? normalizeRemoteApiUrl(window.GY_CONFIG.remoteApiUrl) : "";
+    return cfgUrl;
+  }
+
+  function setRemoteApiUrl(url) {
+    const clean = normalizeRemoteApiUrl(url);
+    try {
+      if (clean) localStorage.setItem(REMOTE_API_KEY, clean);
+      else localStorage.removeItem(REMOTE_API_KEY);
+    } catch (_) {}
+    return clean;
+  }
+
+  function getWebhookBaseUrl() {
+    if (ENGINE_MODE === "remote" && ACTIVE_API_ENDPOINT) return ACTIVE_API_ENDPOINT;
+    if (typeof window !== "undefined" && window.location) {
+      return `${window.location.origin}${window.location.pathname.replace(/\/[^/]*$/, "/")}api.php`;
+    }
+    return "api.php";
+  }
 
   const WEEKDAYS_VI = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -1352,6 +1394,26 @@
         return { ok: true };
       }
 
+      case "admin_export_backup": {
+        const claims = await verifyLocalToken(token, secret);
+        if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
+        return {
+          ok: true,
+          backup: {
+            exportedAt: nowIso(),
+            version: "2.9",
+            settings: db.settings,
+            productOverrides: db.productOverrides || {},
+            deletedProducts: db.deletedProducts || [],
+            orders: db.orders || [],
+            topups: db.topups || [],
+            users: db.users || {},
+            reviews: db.reviews || [],
+            contacts: db.contacts || []
+          }
+        };
+      }
+
       case "admin_import_backup": {
         const claims = await verifyLocalToken(token, secret);
         if (!claims || claims.role !== "admin") return { ok: false, error: "Unauthorized" };
@@ -1360,6 +1422,9 @@
         ["settings", "productOverrides", "deletedProducts", "orders", "topups", "reviews", "contacts"].forEach((k) => {
           if (bk[k]) db[k] = bk[k];
         });
+        if (bk.users && typeof bk.users === "object" && !Array.isArray(bk.users)) {
+          db.users = Object.assign({}, db.users || {}, bk.users);
+        }
         saveLocalDb(db);
         return { ok: true };
       }
@@ -1408,6 +1473,21 @@
   async function initBackend() {
     if (INIT_PROMISE) return INIT_PROMISE;
     INIT_PROMISE = (async () => {
+      const remoteUrl = getConfiguredRemoteApiUrl();
+      if (remoteUrl) {
+        ACTIVE_API_ENDPOINT = remoteUrl;
+        ENGINE_MODE = "remote";
+        try {
+          const res = await fetch(`${remoteUrl}?action=ping`, { cache: "no-store" });
+          updateClockOffsetFromHeader(res);
+          const ct = (res.headers.get("content-type") || "").toLowerCase();
+          if (res.ok && ct.includes("application/json")) {
+            const d = await res.json();
+            if (d && d.ok && d.serverTimeMs) updateClockOffsetFromServer(Number(d.serverTimeMs));
+          }
+        } catch (_) {}
+        return ENGINE_MODE;
+      }
       try {
         const res = await fetch("api.php?action=ping", { cache: "no-store" });
         updateClockOffsetFromHeader(res);
@@ -1417,6 +1497,7 @@
           if (d && d.ok) {
             if (d.serverTimeMs) updateClockOffsetFromServer(Number(d.serverTimeMs));
             ENGINE_MODE = "php";
+            ACTIVE_API_ENDPOINT = "api.php";
             return ENGINE_MODE;
           }
         }
@@ -1428,6 +1509,7 @@
         } catch (_) {}
       }
       ENGINE_MODE = "static";
+      ACTIVE_API_ENDPOINT = "";
       await loadLocalDb();
       return ENGINE_MODE;
     })();
@@ -1436,11 +1518,12 @@
 
   async function callApi(action, payload, token) {
     await initBackend();
-    if (ENGINE_MODE === "php") {
+    if (ENGINE_MODE === "php" || ENGINE_MODE === "remote") {
       try {
         const headers = { "Content-Type": "application/json" };
         if (token) headers["X-GY-Token"] = token;
-        let url = `api.php?action=${encodeURIComponent(action)}`;
+        const base = ACTIVE_API_ENDPOINT || "api.php";
+        let url = `${base}?action=${encodeURIComponent(action)}`;
         if (action === "webhook_vietqr" && payload && payload._webhookKey) {
           url += `&key=${encodeURIComponent(payload._webhookKey)}`;
         }
@@ -1454,7 +1537,7 @@
         if (data && data.serverTimeMs) updateClockOffsetFromServer(Number(data.serverTimeMs));
         return data;
       } catch (err) {
-        return { ok: false, error: "Lỗi kết nối máy chủ API: " + (err.message || "Network error") };
+        return { ok: false, error: "Lỗi kết nối máy chủ API đồng bộ: " + (err.message || "Network error") };
       }
     }
     return handleStaticCall(action, payload || {}, token || "");
@@ -1525,6 +1608,9 @@
     init: initBackend,
     call: callApi,
     getMode: () => ENGINE_MODE,
+    getRemoteApiUrl: getConfiguredRemoteApiUrl,
+    setRemoteApiUrl,
+    getWebhookBaseUrl,
     mergeCatalog,
     buildVietQrUrl,
     randHex,

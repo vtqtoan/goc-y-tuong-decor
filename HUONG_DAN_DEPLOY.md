@@ -25,18 +25,32 @@ Hệ thống v2.1 hỗ trợ **Dual-Engine** (tự động nhận diện Hosting
 
 ---
 
-## 2. Triển Khai Lên Hosting PHP (ByetHost / InfinityFree / cPanel — Khuyên dùng cho vận hành thật)
+## 2. Đồng Bộ Toàn Cầu Đa Thiết Bị Cho GitHub Pages (Cloudflare Worker + KV — Miễn Phí 24/7)
 
-1. Tải toàn bộ tệp trong thư mục (`index.html`, `admin.html`, `api.php`, thư mục `data/`, thư mục `assets/`) lên `htdocs/` hoặc `public_html/`.
-2. Dữ liệu được lưu an toàn trong `data/store.php` (có header PHP `403 Forbidden` + `data/.htaccess` chặn truy cập trực tiếp từ bên ngoài và khóa `flock` chống ghi đè).
-3. Nếu muốn **tự động mở khóa đơn hàng & cộng ví 24/7 khi tiền về MB Bank**:
-   - Đăng nhập `admin.html` → mục **🏦 VietQR & Coupon** → sao chép **Webhook URL** (`https://<ten-mien>/api.php?action=webhook_vietqr&key=...`) dán vào cấu hình Webhook của **SePay.vn** hoặc **Casso.vn**.
+Vì GitHub Pages chỉ chạy file tĩnh (`index.html`, `admin.html`), nếu không nối backend thì dữ liệu tài khoản và khóa PayOS chỉ lưu cục bộ trong trình duyệt từng máy (`Local 1 máy`). Để **mọi điện thoại và máy tính dùng chung tài khoản, số dư ví và cổng PayOS**:
+
+1. **Tạo dữ liệu KV trên Cloudflare:** Đăng nhập https://dash.cloudflare.com → **Workers & Pages** → **KV** → **Create namespace**, đặt tên `GY_KV`.
+2. **Tạo Worker API:** Vào **Workers & Pages** → **Create** → **Create Worker** (đặt tên VD `gocy-api`) → **Deploy** → **Settings → Bindings → Add → KV Namespace**: Variable name = `GY_KV`, Namespace = `GY_KV`.
+3. **Dán mã nguồn:** Bấm **Edit Code**, copy toàn bộ nội dung tệp `cloudflare_worker.js` trong repo dán vào và bấm **Deploy**.
+4. **Gắn URL vào Web:**
+   - Mở trang `admin.html` trên máy đang giữ dữ liệu cũ → **Bảo mật & sao lưu** → bấm **Tải xuống bản sao lưu (.json)** (giữ lại toàn bộ tài khoản, số dư ví và bộ 3 khóa PayOS đã nhập).
+   - Ở mục **Đồng bộ đa thiết bị toàn cầu**, dán URL Worker (`https://gocy-api.<ten-ban>.workers.dev`) → **Kiểm tra & gắn API đồng bộ**, rồi nhập lại tệp `.json` vừa tải để đưa dữ liệu lên Cloud.
+   - Mở `assets/js/data.js` điền `remoteApiUrl: "https://gocy-api.<ten-ban>.workers.dev",` rồi `git push` — từ đó **mọi khách hàng ở mọi máy khác** đều thấy tài khoản, ví và thanh toán PayOS tức thì.
 
 ---
 
-## 3. Triển Khai Nhanh Lên Netlify Drop / Chạy Thử Trên Máy Cá Nhân
+## 3. Triển Khai Lên Hosting PHP (ByetHost / InfinityFree / cPanel — Tự Đồng Bộ Sẵn)
 
-- **Netlify Drop:** Kéo thả thư mục lên https://app.netlify.com/drop. Khi không có PHP, `assets/js/backend.js` tự động chuyển sang chế độ đồng bộ trình duyệt (`Static Sync`), cho phép mở song song `index.html` và `admin.html` trên cùng trình duyệt để demo đầy đủ luồng đặt hàng → Admin duyệt đơn → khách tự mở khóa tải file.
+1. Tải toàn bộ tệp trong thư mục (`index.html`, `admin.html`, `api.php`, thư mục `data/`, thư mục `assets/`) lên `htdocs/` hoặc `public_html/`.
+2. Hosting PHP tự chạy `ENGINE_MODE = "php"`, lưu dữ liệu tập trung trong `data/store.php` (khóa `flock` + chặn HTTP 403), mọi khách hàng trên mọi máy tự động đồng bộ mà không cần Cloudflare Worker.
+3. Nếu muốn **tự động mở khóa đơn hàng & cộng ví 24/7 khi tiền về MB Bank**:
+   - Đăng nhập `admin.html` → mục **PayOS, VietQR & ưu đãi** → sao chép **Webhook URL** dán vào cấu hình Webhook của `my.payos.vn` hoặc SePay/Casso.
+
+---
+
+## 4. Chạy Thử Cục Bộ Trên Máy Cá Nhân
+
+- Khi không có PHP và chưa điền `remoteApiUrl`, `assets/js/backend.js` chạy chế độ `Local (1 máy)` trên `localStorage` để kiểm thử 1 trình duyệt.
 - **Chạy local trên Windows PowerShell:**
   ```powershell
   python -m http.server 8765

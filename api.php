@@ -639,7 +639,17 @@ switch ($action) {
             if (!empty($u['locked'])) {
                 return ['_code' => 403, 'ok' => false, 'error' => 'Tài khoản đang tạm khóa. Vui lòng liên hệ Zalo hỗ trợ.'];
             }
-            if (!password_verify($pass, $u['pass_hash'])) {
+            $passValid = false;
+            if (!empty($u['pass_hash'])) {
+                $passValid = password_verify($pass, $u['pass_hash']);
+            } elseif (!empty($u['passHash']) && strpos($u['passHash'], 'sha256$') === 0) {
+                $legacyDigest = 'sha256$' . hash('sha256', 'GYT_V21_SALT::' . $pass);
+                if (hash_equals($legacyDigest, $u['passHash'])) {
+                    $passValid = true;
+                    $store['users'][$username]['pass_hash'] = password_hash($pass, PASSWORD_DEFAULT);
+                }
+            }
+            if (!$passValid) {
                 return ['_code' => 401, 'ok' => false, 'error' => 'Mật khẩu chưa chính xác.'];
             }
 
@@ -1683,6 +1693,33 @@ switch ($action) {
         respond_json($res, $code);
         break;
 
+    case 'admin_export_backup':
+        $res = with_store(function (&$store) use ($reqToken) {
+            $claims = verify_token($reqToken, $store['meta']['jwt_secret']);
+            if (!$claims || $claims['role'] !== 'admin') {
+                return ['_code' => 401, 'ok' => false, 'error' => 'Unauthorized'];
+            }
+            return [
+                'ok' => true,
+                'backup' => [
+                    'exportedAt' => date('c'),
+                    'version' => '2.9',
+                    'settings' => $store['settings'],
+                    'productOverrides' => $store['productOverrides'],
+                    'deletedProducts' => $store['deletedProducts'],
+                    'orders' => $store['orders'],
+                    'topups' => $store['topups'],
+                    'users' => $store['users'],
+                    'reviews' => $store['reviews'],
+                    'contacts' => $store['contacts']
+                ]
+            ];
+        }, false);
+        $code = isset($res['_code']) ? $res['_code'] : 200;
+        unset($res['_code']);
+        respond_json($res, $code);
+        break;
+
     case 'admin_import_backup':
         $res = with_store(function (&$store) use ($input, $reqToken) {
             $claims = verify_token($reqToken, $store['meta']['jwt_secret']);
@@ -1696,6 +1733,11 @@ switch ($action) {
             foreach (['settings', 'productOverrides', 'deletedProducts', 'orders', 'topups', 'reviews', 'contacts'] as $k) {
                 if (isset($bk[$k]) && is_array($bk[$k])) {
                     $store[$k] = $bk[$k];
+                }
+            }
+            if (isset($bk['users']) && is_array($bk['users'])) {
+                foreach ($bk['users'] as $uk => $uv) {
+                    if (is_array($uv)) $store['users'][$uk] = $uv;
                 }
             }
             return ['ok' => true];

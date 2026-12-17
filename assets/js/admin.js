@@ -390,7 +390,18 @@
     const isPayosActive = !!(po.enabled && po.clientId && po.apiKey && po.checksumKey);
     const chartData = buildCashflowChartSvg(orders, topups);
 
+    const isLocalStaticMode = window.GY_BACKEND.getMode() === "static";
+    const staticNoticeHtml = isLocalStaticMode ? `
+      <div class="panel-card" style="border-color:var(--adm-accent);background:var(--adm-raised);margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="font-size:13px;color:var(--adm-ink);line-height:19px;">
+          <strong style="font-weight:500;">Chế độ Local (chỉ lưu trong trình duyệt này)</strong> — Tài khoản khách tạo mới và 3 khóa PayOS chưa đồng bộ sang điện thoại hoặc máy tính khác trên GitHub Pages. Vào mục Bảo mật để gắn API Cloud hoặc hosting PHP dùng chung dữ liệu toàn cầu.
+        </div>
+        <button type="button" class="ctrl-btn sm primary" onclick="switchAdminPane('security')">Cấu hình đồng bộ</button>
+      </div>
+    ` : "";
+
     document.getElementById("pane-overview").innerHTML = `
+      ${staticNoticeHtml}
       <div class="stats-row">
         <div class="stat-card">
           <div class="stat-label">Thực thu ngân hàng</div>
@@ -1412,11 +1423,20 @@
     const bank = st.bank || {};
     const coupons = st.coupons || {};
     const previewQr = window.GY_BACKEND.buildVietQrUrl(bank, 99000, "GYT QR-MAU300");
-    const baseApiPrefix = `${window.location.origin}${window.location.pathname.replace(/admin\.html.*$/i, "")}api.php`;
+    const baseApiPrefix = window.GY_BACKEND.getWebhookBaseUrl ? window.GY_BACKEND.getWebhookBaseUrl() : `${window.location.origin}${window.location.pathname.replace(/admin\.html.*$/i, "")}api.php`;
     const payosWebhookUrl = `${baseApiPrefix}?action=webhook_payos`;
     const webhookUrl = `${baseApiPrefix}?action=webhook_vietqr&key=${encodeURIComponent(st.webhookSecret || "")}`;
+    const isLocalMode = window.GY_BACKEND.getMode() === "static";
 
     document.getElementById("pane-payments").innerHTML = `
+      ${isLocalMode ? `
+        <div class="panel-card" style="border-color:var(--adm-accent);background:var(--adm-raised);margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="font-size:13px;color:var(--adm-ink);line-height:19px;">
+            <strong style="font-weight:500;">Lưu ý đồng bộ PayOS đa thiết bị:</strong> Bộ 3 khóa đang lưu cục bộ trên trình duyệt này nên máy khách khác sẽ báo chưa cấu hình PayOS. Hãy gắn URL Cloudflare Worker hoặc Hosting PHP để mọi thiết bị đều thanh toán được.
+          </div>
+          <button type="button" class="ctrl-btn sm" onclick="switchAdminPane('security')">Mở cấu hình API</button>
+        </div>
+      ` : ""}
       <div class="panel-card">
         <div class="panel-head">
           <div>
@@ -1776,22 +1796,28 @@
     toast("Đã cập nhật thông tin đăng nhập và làm mới khóa ký phiên");
   };
 
-  window.exportFullBackupJson = function () {
+  window.exportFullBackupJson = async function () {
     if (!DASH) return;
     const exportTs = window.GY_TIME ? window.GY_TIME.nowMs() : Date.now();
     const vp = window.GY_TIME ? window.GY_TIME.vnParts(exportTs) : { year: 2026, month: 1, day: 1 };
     const dateSlug = `${vp.year}-${String(vp.month).padStart(2, "0")}-${String(vp.day).padStart(2, "0")}`;
-    const payload = {
-      exportedAt: new Date(exportTs).toISOString(),
-      version: "2.2",
-      settings: DASH.settings,
-      productOverrides: DASH.productOverrides,
-      deletedProducts: DASH.deletedProducts,
-      orders: DASH.orders,
-      topups: DASH.topups,
-      reviews: DASH.reviews,
-      contacts: DASH.contacts
-    };
+    let payload = null;
+    const expRes = await window.GY_BACKEND.call("admin_export_backup", {}, ADM_STATE.token);
+    if (expRes && expRes.ok && expRes.backup) {
+      payload = expRes.backup;
+    } else {
+      payload = {
+        exportedAt: new Date(exportTs).toISOString(),
+        version: "2.9",
+        settings: DASH.settings,
+        productOverrides: DASH.productOverrides,
+        deletedProducts: DASH.deletedProducts,
+        orders: DASH.orders,
+        topups: DASH.topups,
+        reviews: DASH.reviews,
+        contacts: DASH.contacts
+      };
+    }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1801,7 +1827,36 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast("Đã xuất tệp sao lưu JSON");
+    toast("Đã xuất tệp sao lưu JSON gồm cả tài khoản thành viên và khóa PayOS");
+  };
+
+  window.connectRemoteApiEndpoint = async function (e) {
+    e.preventDefault();
+    const raw = (document.getElementById("secRemoteApiUrl").value || "").trim();
+    if (!raw || !/^https?:\/\//i.test(raw)) {
+      toast("Vui lòng nhập URL hợp lệ bắt đầu bằng https://");
+      return;
+    }
+    const clean = raw.replace(/[?#].*$/, "").replace(/\/+$/, "");
+    try {
+      const r = await fetch(`${clean}?action=ping`, { cache: "no-store" });
+      const d = await r.json();
+      if (!r.ok || !d || !d.ok) {
+        toast("API không phản hồi hợp lệ tại action=ping");
+        return;
+      }
+      window.GY_BACKEND.setRemoteApiUrl(clean);
+      toast(`Đã kết nối thành công (${d.engine || "remote"}) • Đang tải lại bàn điều hành`);
+      setTimeout(() => window.location.reload(), 600);
+    } catch (err) {
+      toast("Không kết nối được tới API: " + (err && err.message ? err.message : "Network error"));
+    }
+  };
+
+  window.clearRemoteApiEndpoint = function () {
+    window.GY_BACKEND.setRemoteApiUrl("");
+    toast("Đã ngắt liên kết API ngoài • Quay về chế độ mặc định");
+    setTimeout(() => window.location.reload(), 400);
   };
 
   window.importFullBackupJson = function (ev) {
@@ -1827,7 +1882,46 @@
 
   function renderSecurityPane() {
     const mode = window.GY_BACKEND.getMode();
+    const curRemote = window.GY_BACKEND.getRemoteApiUrl ? window.GY_BACKEND.getRemoteApiUrl() : "";
+    const modeDesc = mode === "remote"
+      ? `Cloud API (${curRemote})`
+      : (mode === "php" ? "data/store.php (khóa flock + chặn HTTP 403)" : "Local Sync (chỉ lưu trong trình duyệt này)");
+    const dataJsSnippet = curRemote ? `remoteApiUrl: "${curRemote}",` : `remoteApiUrl: "https://gocy-api.tenban.workers.dev",`;
+
     document.getElementById("pane-security").innerHTML = `
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Đồng bộ đa thiết bị toàn cầu (Cloudflare Worker / Hosting PHP)</h2>
+            <p class="panel-sub">GitHub Pages chỉ chạy giao diện tĩnh nên mỗi máy mặc định giữ một bộ nhớ riêng. Dán URL máy chủ Cloud/PHP vào đây và file assets/js/data.js để mọi khách hàng dùng chung một cơ sở dữ liệu.</p>
+          </div>
+          <span class="status-inline">
+            <span class="dot ${mode === "static" ? "pending" : "paid"}"></span>
+            <span>${mode === "static" ? "Chưa đồng bộ đa máy" : "Đang đồng bộ toàn cầu"}</span>
+          </span>
+        </div>
+
+        <form onsubmit="connectRemoteApiEndpoint(event)">
+          <div class="form-row-2">
+            <div class="field">
+              <label for="secRemoteApiUrl">URL API đồng bộ (Cloudflare Worker hoặc api.php)</label>
+              <input class="input-box mono" id="secRemoteApiUrl" type="url" value="${esc(curRemote)}" placeholder="https://gocy-api.tenban.workers.dev" />
+            </div>
+            <div class="field">
+              <label for="secDataJsLine" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>Dòng dán cố định vào assets/js/data.js cho mọi máy khách</span>
+                <button type="button" class="keycap" onclick="copyText('${esc(dataJsSnippet)}','cấu hình remoteApiUrl')">Chép dòng</button>
+              </label>
+              <input class="input-box mono" id="secDataJsLine" type="text" readonly value="${esc(dataJsSnippet)}" style="font-size:12px;color:var(--adm-ink-2);" />
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="submit" class="ctrl-btn primary">Kiểm tra &amp; gắn API đồng bộ</button>
+            ${curRemote ? `<button type="button" class="ctrl-btn ghost danger-text" onclick="clearRemoteApiEndpoint()">Ngắt API đã gắn</button>` : ""}
+          </div>
+        </form>
+      </div>
+
       <div class="form-row-2">
         <div class="panel-card" style="margin-bottom:0;">
           <div class="panel-head">
@@ -1857,11 +1951,11 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Sao lưu &amp; di chuyển dữ liệu</h2>
-              <p class="panel-sub">Nền tảng lưu trữ hiện tại: ${mode === "php" ? "data/store.php (khóa flock + chặn HTTP 403)" : "Đồng bộ trình duyệt cục bộ"}</p>
+              <p class="panel-sub">Nền tảng hiện tại: ${esc(modeDesc)}</p>
             </div>
           </div>
           <p style="font-size:13.5px;color:var(--adm-ink-2);margin:0 0 16px;">
-            Tệp sao lưu bao gồm toàn bộ danh mục chỉnh sửa, đường dẫn giao tệp Canva/PSD, cấu hình ngân hàng VietQR, mã ưu đãi và lịch sử đơn hàng.
+            Xuất toàn bộ tài khoản thành viên, số dư ví, đơn hàng, khóa PayOS và mẫu chỉnh sửa từ máy cũ sang Cloud API hoặc Hosting PHP bằng một tệp JSON.
           </p>
           <button type="button" class="ctrl-btn" style="width:100%;margin-bottom:20px;" onclick="exportFullBackupJson()">
             ${icon("download")}<span>Tải xuống bản sao lưu (.json)</span>
@@ -1898,7 +1992,9 @@
     setInterval(tickAdminClock, 1000);
     const mode = await window.GY_BACKEND.init();
     tickAdminClock();
-    const engineText = mode === "php" ? "PHP store.php • GMT+7" : "Local Sync • GMT+7";
+    const engineText = mode === "remote"
+      ? "Cloud API • GMT+7"
+      : (mode === "php" ? "PHP store.php • GMT+7" : "Local (1 máy) • GMT+7");
     const badge = document.getElementById("engineModeBadge");
     if (badge) badge.textContent = engineText;
 

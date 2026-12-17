@@ -4,6 +4,8 @@
    ========================================================================== */
 
 window.GY_CONFIG = {
+  // Gắn URL backend đồng bộ đa thiết bị (VD Cloudflare Worker: "https://gocy-api.tenban.workers.dev" hoặc "https://tenmien.com/api.php")
+  remoteApiUrl: "",
   brandName: "Góc Ý Tưởng Backdrop & Decor",
   sloganVi: "Khởi nguồn ý tưởng – Trọn vẹn niềm vui",
   sloganEn: "Spark Ideas – Complete Your Celebration",
